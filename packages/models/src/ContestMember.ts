@@ -21,4 +21,6 @@ export type ContestMemberWithInfo = ContestMember & {
     email_domain: string;
     edu_mail_domain?: string;
     elo: number;
+    /** Time of the member's latest submission made while the contest was running. */
+    last_submission_at?: Date;
 };

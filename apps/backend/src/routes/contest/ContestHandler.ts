@@ -27,7 +27,7 @@ import {
 import { extractUser } from "../../extractors/extractUser";
 import { isContestOver, isContestRunning, pushContestNotifications } from "../../lib/contest";
 import { generateDocument } from "../../lib/document";
-import { generateSnowflake } from "../../lib/snowflake";
+import { generateSnowflake, getSnowflakeRange, getSnowflakeTime } from "../../lib/snowflake";
 import { listVisibleContests } from "../../lib/visibility";
 import { useValidation } from "../../middlewares/useValidation";
 import {
@@ -424,7 +424,11 @@ ContestHandler.get(
 
         const joinedMembers = await Repositories.contest_members.selectLeaderboard(
             contest.id,
-            contest.organisation_id
+            contest.organisation_id,
+            getSnowflakeRange(
+                contest.start_time,
+                new Date(contest.start_time.getTime() + contest.duration_seconds * 1000)
+            )
         );
 
         if (
@@ -466,6 +470,7 @@ ContestHandler.get(
                     edu_full_name,
                     edu_email,
                     organisation_elo,
+                    last_submission_id,
                     ...member
                 }) => ({
                     ...member,
@@ -475,6 +480,9 @@ ContestHandler.get(
                     email_domain: user_email!.split("@").at(-1),
                     edu_mail_domain: edu_email?.split("@").at(-1),
                     score: member.score ?? {},
+                    last_submission_at: last_submission_id
+                        ? getSnowflakeTime(last_submission_id)
+                        : undefined,
                 })
             )
         );

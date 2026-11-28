@@ -5,6 +5,7 @@ import { Server } from "node:http";
 
 import { AdminPermissions } from "@kontestis/models";
 import { EMPTY_PERMISSIONS, grantPermission } from "permissio";
+import { DEFAULT_EPOCH } from "sunflake";
 import superjson from "superjson";
 import request from "supertest";
 
@@ -126,6 +127,9 @@ const routes: RouteCase[] = [
     ["post", "/api/notifications/alert"],
 ];
 
+// snowflakes carry the only precise submission time
+const snowflakeAt = (time: number) => ((BigInt(time) - DEFAULT_EPOCH) << 22n) | (1n << 12n);
+
 describe("HTTP route contract matrix", () => {
     const app = createApp({ rateLimit: false });
     let server: Server;
@@ -228,6 +232,83 @@ describe("HTTP route contract matrix", () => {
             expect(forbidden.status).toBe(403);
         } finally {
             for (const id of [adminId, ...userIds]) await Database.deleteFrom("users", "*", { id });
+        }
+    });
+
+    it("reports each member's last submission made while the contest was running", async () => {
+        const contestId = 900_000_000_000_000_021n;
+        const problemId = 900_000_000_000_000_022n;
+        const userIds = [900_000_000_000_000_023n, 900_000_000_000_000_024n];
+        const startTime = new Date(Date.now() - 2 * 60 * 60 * 1000);
+        const durationSeconds = 60 * 60;
+        const minute = 60 * 1000;
+        const submissionTimes = [
+            startTime.getTime() - minute,
+            startTime.getTime() + 10 * minute,
+            startTime.getTime() + 40 * minute,
+            startTime.getTime() + 70 * minute,
+        ];
+
+        try {
+            for (const [index, id] of userIds.entries()) {
+                await Database.insertInto("users", {
+                    id,
+                    email: `leaderboard-${index}@example.com`,
+                    full_name: `Leaderboard User ${index}`,
+                    permissions: EMPTY_PERMISSIONS,
+                    picture_url: "",
+                });
+                await Database.rawWithParams(
+                    `INSERT INTO contest_members (id, contest_id, user_id, contest_permissions)
+                     VALUES ($1, $2, $1, 0)`,
+                    [id, contestId]
+                );
+            }
+
+            await Database.rawWithParams(
+                `INSERT INTO contests (id, public, start_time, duration_seconds, organisation_id,
+                                       show_leaderboard_during_contest, require_edu_verification)
+                 VALUES ($1, true, $2, $3, 1, true, false)`,
+                [contestId, startTime, durationSeconds]
+            );
+            await Database.rawWithParams("INSERT INTO problems (id, contest_id) VALUES ($1, $2)", [
+                problemId,
+                contestId,
+            ]);
+
+            for (const time of submissionTimes) {
+                await Database.rawWithParams(
+                    "INSERT INTO submissions (id, problem_id, user_id) VALUES ($1, $2, $3)",
+                    [snowflakeAt(time), problemId, userIds[0]]
+                );
+            }
+
+            const response = await request(server)
+                .get(`/api/contest/${contestId}/leaderboard`)
+                .set("Authorization", `Bearer ${generateJwt(userIds[0], "managed", {})}`);
+
+            expect(response.status).toBe(200);
+
+            const members = superjson.parse<{ user_id: bigint; last_submission_at?: Date }[]>(
+                response.body.data
+            );
+            const lastSubmissionAt = (userId: bigint) =>
+                members.find((member) => member.user_id === userId)?.last_submission_at;
+
+            expect(members).toHaveLength(2);
+            expect(lastSubmissionAt(userIds[0])).toEqual(new Date(submissionTimes[2]));
+            expect(lastSubmissionAt(userIds[1])).toBeUndefined();
+        } finally {
+            await Database.rawWithParams("DELETE FROM submissions WHERE problem_id = $1", [
+                problemId,
+            ]);
+            await Database.deleteFrom("problems", "*", { id: problemId });
+            await Database.rawWithParams("DELETE FROM contest_members WHERE contest_id = $1", [
+                contestId,
+            ]);
+            await Database.deleteFrom("contests", "*", { id: contestId });
+
+            for (const id of userIds) await Database.deleteFrom("users", "*", { id });
         }
     });
 
