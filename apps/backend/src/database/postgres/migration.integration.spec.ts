@@ -94,7 +94,8 @@ describeSnapshot("production snapshot migration", () => {
         const [{ contest_id: contestId, organisation_id: organisationId }] = contestResult.rows;
         const leaderboard = await Repositories.contest_members.selectLeaderboard(
             contestId,
-            organisationId
+            organisationId,
+            [0n, 2n ** 62n]
         );
         const memberCount = await Database.count("contest_members", { contest_id: contestId });
 
