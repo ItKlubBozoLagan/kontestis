@@ -45,7 +45,7 @@ export type ProblemDetails = {
 
 export type AxiosEvaluationResponse = [EvaluationResult[], undefined] | [undefined, AxiosError];
 
-const updateContestMemberScore = async (
+export const updateContestMemberScore = async (
     problemId: Snowflake,
     userId: Snowflake,
     createdAt: Date,
