@@ -56,6 +56,26 @@ describe("contest member score updates", () => {
         expect(row?.score).toEqual({ [problemId.toString()]: 40 });
     });
 
+    it("stores the time of a submission, not only its day", async () => {
+        const submissionId = 900_000_000_000_000_034n;
+        const createdAt = new Date("2026-11-07T10:17:20.121Z");
+
+        try {
+            await Database.rawWithParams(
+                "INSERT INTO submissions (id, problem_id, user_id, created_at) VALUES ($1, $2, $3, $4)",
+                [submissionId, problemId, userId, createdAt]
+            );
+
+            const submission = await Database.selectOneFrom("submissions", ["created_at"], {
+                id: submissionId,
+            });
+
+            expect(submission?.created_at).toEqual(createdAt);
+        } finally {
+            await Database.deleteFrom("submissions", "*", { id: submissionId });
+        }
+    });
+
     it("keeps the best score when a later submission scores lower", async () => {
         await updateContestMemberScore(problemId, userId, new Date(), 100);
         await updateContestMemberScore(problemId, userId, new Date(), 40);
