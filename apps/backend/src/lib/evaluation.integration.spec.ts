@@ -2,7 +2,7 @@
 
 import { Database } from "../database/Database";
 import { runPostgresMigrations } from "../database/postgres/runMigrations";
-import { updateContestMemberScore } from "./evaluation";
+import { evaluateCluster, updateContestMemberScore } from "./evaluation";
 
 describe("contest member score updates", () => {
     const contestId = 900_000_000_000_000_031n;
@@ -73,6 +73,51 @@ describe("contest member score updates", () => {
             expect(submission?.created_at).toEqual(createdAt);
         } finally {
             await Database.deleteFrom("submissions", "*", { id: submissionId });
+        }
+    });
+
+    it("does not pass a cluster whose testcases cannot be used", async () => {
+        const clusterId = 900_000_000_000_000_035n;
+        const submissionId = 900_000_000_000_000_036n;
+
+        try {
+            await Database.rawWithParams(
+                `INSERT INTO clusters (id, problem_id, awarded_score, is_sample, status)
+                 VALUES ($1, $2, 100, false, 'uncached')`,
+                [clusterId, problemId]
+            );
+            // a manual testcase whose output was never uploaded
+            await Database.rawWithParams(
+                `INSERT INTO testcases (id, cluster_id, input_type, input_file, output_type, status)
+                 VALUES ($1, $1, 'manual', 'input', 'manual', 'not-ready')`,
+                [clusterId]
+            );
+
+            const cluster = await Database.selectOneFrom("clusters", "*", { id: clusterId });
+            const result = await evaluateCluster(
+                {
+                    problemId,
+                    language: "python",
+                    code: "",
+                    evaluation_variant: "plain",
+                    legacy_evaluation: false,
+                },
+                cluster!,
+                { time_limit_millis: 1000, memory_limit_megabytes: 64 },
+                { id: submissionId, user_id: userId, language: "python", code: "" } as never
+            );
+            const stored = await Database.selectFrom("cluster_submissions", ["id"], {
+                submission_id: submissionId,
+            });
+
+            expect(result).toBeUndefined();
+            expect(stored).toHaveLength(0);
+        } finally {
+            await Database.rawWithParams("DELETE FROM cluster_submissions WHERE cluster_id = $1", [
+                clusterId,
+            ]);
+            await Database.deleteFrom("testcases", "*", { id: clusterId });
+            await Database.deleteFrom("clusters", "*", { id: clusterId });
         }
     });
 
