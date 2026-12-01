@@ -27,7 +27,6 @@ export type ContestLeaderboardRow = KontestisTables["contest_members"] & {
     edu_full_name: string | null;
     edu_email: string | null;
     organisation_elo: number | null;
-    last_submission_id: bigint | null;
     best_submission_ids: Record<string, string>;
 };
 
@@ -207,8 +206,8 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
     }
 
     /**
-     * `submissionIdRange` bounds the submissions considered for `last_submission_id` and
-     * `best_submission_ids`, expressing the contest window as snowflakes.
+     * `submissionIdRange` bounds the submissions considered for `best_submission_ids`, expressing
+     * the contest window as snowflakes.
      */
     selectLeaderboard(
         contestId: bigint,
@@ -235,14 +234,6 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
                         WHERE (scores.contest_member_id, scores.contest_id, scores.user_id) =
                               (cm.id, cm.contest_id, cm.user_id)
                     ), '{}'::jsonb) AS exam_score,
-                    (
-                        SELECT MAX(s.id)
-                        FROM submissions s
-                        JOIN problems p ON p.id = s.problem_id
-                        WHERE p.contest_id = cm.contest_id
-                          AND s.user_id = cm.user_id
-                          AND s.id BETWEEN $3 AND $4
-                    ) AS last_submission_id,
                     COALESCE((
                         SELECT jsonb_object_agg(best.problem_id::text, best.id::text)
                         FROM (

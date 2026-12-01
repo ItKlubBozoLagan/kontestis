@@ -21,8 +21,6 @@ export type ContestMemberWithInfo = ContestMember & {
     email_domain: string;
     edu_mail_domain?: string;
     elo: number;
-    /** Time of the member's latest submission made while the contest was running. */
-    last_submission_at?: Date;
     /**
      * Per problem, the time of the earliest submission that reached the member's best score while
      * the contest was running. Problems without a score above 0 are absent. Only the leaderboard
