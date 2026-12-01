@@ -235,7 +235,7 @@ describe("HTTP route contract matrix", () => {
         }
     });
 
-    it("reports each member's last submission made while the contest was running", async () => {
+    it("reports each member's last and best submission times within the contest", async () => {
         const contestId = 900_000_000_000_000_021n;
         const problemId = 900_000_000_000_000_022n;
         const userIds = [900_000_000_000_000_023n, 900_000_000_000_000_024n];
@@ -245,9 +245,12 @@ describe("HTTP route contract matrix", () => {
         const submissionTimes = [
             startTime.getTime() - minute,
             startTime.getTime() + 10 * minute,
+            startTime.getTime() + 20 * minute,
             startTime.getTime() + 40 * minute,
             startTime.getTime() + 70 * minute,
         ];
+        // the best in-contest score (70) is first reached by the third submission
+        const submissionScores = [100, 30, 70, 70, 100];
 
         try {
             for (const [index, id] of userIds.entries()) {
@@ -276,10 +279,11 @@ describe("HTTP route contract matrix", () => {
                 contestId,
             ]);
 
-            for (const time of submissionTimes) {
+            for (const [index, time] of submissionTimes.entries()) {
                 await Database.rawWithParams(
-                    "INSERT INTO submissions (id, problem_id, user_id) VALUES ($1, $2, $3)",
-                    [snowflakeAt(time), problemId, userIds[0]]
+                    `INSERT INTO submissions (id, problem_id, user_id, awarded_score)
+                     VALUES ($1, $2, $3, $4)`,
+                    [snowflakeAt(time), problemId, userIds[0], submissionScores[index]]
                 );
             }
 
@@ -289,15 +293,27 @@ describe("HTTP route contract matrix", () => {
 
             expect(response.status).toBe(200);
 
-            const members = superjson.parse<{ user_id: bigint; last_submission_at?: Date }[]>(
-                response.body.data
+            const members = superjson.parse<
+                {
+                    user_id: bigint;
+                    last_submission_at?: Date;
+                    best_submission_at: Record<string, Date>;
+                    score_reached_at?: Date;
+                }[]
+            >(response.body.data);
+            const [submitter, idle] = userIds.map(
+                (userId) => members.find((member) => member.user_id === userId)!
             );
-            const lastSubmissionAt = (userId: bigint) =>
-                members.find((member) => member.user_id === userId)?.last_submission_at;
 
             expect(members).toHaveLength(2);
-            expect(lastSubmissionAt(userIds[0])).toEqual(new Date(submissionTimes[2]));
-            expect(lastSubmissionAt(userIds[1])).toBeUndefined();
+            expect(submitter.last_submission_at).toEqual(new Date(submissionTimes[3]));
+            expect(submitter.best_submission_at).toEqual({
+                [problemId.toString()]: new Date(submissionTimes[2]),
+            });
+            expect(submitter.score_reached_at).toEqual(new Date(submissionTimes[2]));
+            expect(idle.last_submission_at).toBeUndefined();
+            expect(idle.best_submission_at).toEqual({});
+            expect(idle.score_reached_at).toBeUndefined();
         } finally {
             await Database.rawWithParams("DELETE FROM submissions WHERE problem_id = $1", [
                 problemId,

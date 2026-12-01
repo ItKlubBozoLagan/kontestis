@@ -28,6 +28,7 @@ export type ContestLeaderboardRow = KontestisTables["contest_members"] & {
     edu_email: string | null;
     organisation_elo: number | null;
     last_submission_id: bigint | null;
+    best_submission_ids: Record<string, string>;
 };
 
 export type EloParticipant = KontestisTables["contest_members"] & {
@@ -206,8 +207,8 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
     }
 
     /**
-     * `submissionIdRange` bounds the submissions considered for `last_submission_id`; submission
-     * timestamps only have day resolution, so the time window is expressed as snowflakes.
+     * `submissionIdRange` bounds the submissions considered for `last_submission_id` and
+     * `best_submission_ids`, expressing the contest window as snowflakes.
      */
     selectLeaderboard(
         contestId: bigint,
@@ -241,7 +242,20 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
                         WHERE p.contest_id = cm.contest_id
                           AND s.user_id = cm.user_id
                           AND s.id BETWEEN $3 AND $4
-                    ) AS last_submission_id
+                    ) AS last_submission_id,
+                    COALESCE((
+                        SELECT jsonb_object_agg(best.problem_id::text, best.id::text)
+                        FROM (
+                            SELECT DISTINCT ON (s.problem_id) s.problem_id, s.id
+                            FROM submissions s
+                            JOIN problems p ON p.id = s.problem_id
+                            WHERE p.contest_id = cm.contest_id
+                              AND s.user_id = cm.user_id
+                              AND s.id BETWEEN $3 AND $4
+                              AND s.awarded_score > 0
+                            ORDER BY s.problem_id, s.awarded_score DESC, s.id
+                        ) best
+                    ), '{}'::jsonb) AS best_submission_ids
              FROM contest_members cm
              LEFT JOIN users u ON u.id = cm.user_id
              LEFT JOIN edu_users eu ON eu.id = cm.user_id

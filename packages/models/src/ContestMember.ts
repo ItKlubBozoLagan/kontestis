@@ -23,4 +23,12 @@ export type ContestMemberWithInfo = ContestMember & {
     elo: number;
     /** Time of the member's latest submission made while the contest was running. */
     last_submission_at?: Date;
+    /**
+     * Per problem, the time of the earliest submission that reached the member's best score while
+     * the contest was running. Problems without a score above 0 are absent. Only the leaderboard
+     * endpoint sets this.
+     */
+    best_submission_at?: Record<string, Date>;
+    /** When the member reached their current total: the latest entry of `best_submission_at`. */
+    score_reached_at?: Date;
 };

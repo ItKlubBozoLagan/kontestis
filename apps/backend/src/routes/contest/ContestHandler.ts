@@ -39,6 +39,7 @@ import {
 } from "../../preconditions/hasPermission";
 import { Repositories } from "../../repositories/Repositories";
 import { randomSequence } from "../../utils/random";
+import { R } from "../../utils/remeda";
 import { respond } from "../../utils/response";
 import ContestAnnouncementHandler from "./ContestAnnouncementHandler";
 import ContestGradingHandler from "./ContestGradingHandler";
@@ -405,6 +406,16 @@ ContestHandler.get("/members/self", async (req, res) => {
     );
 });
 
+const bestSubmissionTimes = (submissionIds: Record<string, string>) => {
+    const bestSubmissionAt = R.mapValues(submissionIds, (id) => getSnowflakeTime(BigInt(id)));
+    const times = Object.values(bestSubmissionAt).map((time) => time.getTime());
+
+    return {
+        best_submission_at: bestSubmissionAt,
+        score_reached_at: times.length > 0 ? new Date(Math.max(...times)) : undefined,
+    };
+};
+
 const LeaderboardQuerySchema = Type.Object({
     show_all_users: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
 });
@@ -471,6 +482,7 @@ ContestHandler.get(
                     edu_email,
                     organisation_elo,
                     last_submission_id,
+                    best_submission_ids,
                     ...member
                 }) => ({
                     ...member,
@@ -483,6 +495,7 @@ ContestHandler.get(
                     last_submission_at: last_submission_id
                         ? getSnowflakeTime(last_submission_id)
                         : undefined,
+                    ...bestSubmissionTimes(best_submission_ids),
                 })
             )
         );

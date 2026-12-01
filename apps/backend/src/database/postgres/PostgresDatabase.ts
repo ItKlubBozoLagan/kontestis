@@ -212,7 +212,10 @@ export class PostgresDatabase {
         );
         const baseColumns = requested.filter((column) => definition.columns.includes(column));
 
-        if (needsHydration && !baseColumns.includes("id")) baseColumns.push("id");
+        // hydration matches rows by their full key, so every key column has to be loaded
+        if (needsHydration)
+            for (const key of definition.primaryKey)
+                if (!baseColumns.includes(key)) baseColumns.push(key);
 
         const where = this.where(table, criteria);
         const result = await runner.query<Record<string, unknown>>(
