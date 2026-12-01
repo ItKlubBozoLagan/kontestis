@@ -481,7 +481,6 @@ ContestHandler.get(
                     edu_full_name,
                     edu_email,
                     organisation_elo,
-                    last_submission_id,
                     best_submission_ids,
                     ...member
                 }) => ({
@@ -492,9 +491,6 @@ ContestHandler.get(
                     email_domain: user_email!.split("@").at(-1),
                     edu_mail_domain: edu_email?.split("@").at(-1),
                     score: member.score ?? {},
-                    last_submission_at: last_submission_id
-                        ? getSnowflakeTime(last_submission_id)
-                        : undefined,
                     ...bestSubmissionTimes(best_submission_ids),
                 })
             )

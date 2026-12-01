@@ -235,7 +235,7 @@ describe("HTTP route contract matrix", () => {
         }
     });
 
-    it("reports each member's last and best submission times within the contest", async () => {
+    it("reports each member's best submission times within the contest", async () => {
         const contestId = 900_000_000_000_000_021n;
         const problemId = 900_000_000_000_000_022n;
         const userIds = [900_000_000_000_000_023n, 900_000_000_000_000_024n];
@@ -296,7 +296,6 @@ describe("HTTP route contract matrix", () => {
             const members = superjson.parse<
                 {
                     user_id: bigint;
-                    last_submission_at?: Date;
                     best_submission_at: Record<string, Date>;
                     score_reached_at?: Date;
                 }[]
@@ -306,12 +305,10 @@ describe("HTTP route contract matrix", () => {
             );
 
             expect(members).toHaveLength(2);
-            expect(submitter.last_submission_at).toEqual(new Date(submissionTimes[3]));
             expect(submitter.best_submission_at).toEqual({
                 [problemId.toString()]: new Date(submissionTimes[2]),
             });
             expect(submitter.score_reached_at).toEqual(new Date(submissionTimes[2]));
-            expect(idle.last_submission_at).toBeUndefined();
             expect(idle.best_submission_at).toEqual({});
             expect(idle.score_reached_at).toBeUndefined();
         } finally {
