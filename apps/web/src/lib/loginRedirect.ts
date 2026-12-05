@@ -4,7 +4,8 @@
 const KEY = "@kontestis/web/login-redirect";
 const MAX_AGE_MS = 10 * 60 * 1000;
 
-const isLocalPath = (path: string) =>
+/** A path inside this app: starts with one slash, so it cannot name another site. */
+export const isLocalPath = (path: string) =>
     path.startsWith("/") && !path.startsWith("//") && !path.includes("\\");
 
 export const rememberLoginRedirect = (path: string | null) => {

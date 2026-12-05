@@ -1,3 +1,7 @@
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/source-serif-4";
+import "@fontsource-variable/source-serif-4/wght-italic.css";
 import "@/index.css";
 import "@/i18n/i18n";
 
@@ -50,7 +54,7 @@ declare module "@tanstack/react-query" {
 createRoot(document.querySelector("#root")!).render(
     <StrictMode>
         <I18nextProvider i18n={i18n}>
-            <ThemeProvider defaultTheme="light">
+            <ThemeProvider defaultTheme="system">
                 <QueryClientProvider client={queryClient}>
                     <GoogleOAuthProvider clientId={import.meta.env.VITE_OAUTH_CLIENT_ID ?? ""}>
                         <TooltipProvider delayDuration={200}>
@@ -58,7 +62,7 @@ createRoot(document.querySelector("#root")!).render(
                             <Toaster richColors closeButton position="bottom-right" />
                         </TooltipProvider>
                     </GoogleOAuthProvider>
-                    <ReactQueryDevtools buttonPosition="bottom-left" />
+                    <ReactQueryDevtools buttonPosition="bottom-right" />
                 </QueryClientProvider>
             </ThemeProvider>
         </I18nextProvider>

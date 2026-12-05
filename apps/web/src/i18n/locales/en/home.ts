@@ -1,0 +1,76 @@
+export const home = {
+    greeting: {
+        night: "Still up, {{name}}?",
+        morning: "Good morning, {{name}}",
+        afternoon: "Good afternoon, {{name}}",
+        evening: "Good evening, {{name}}",
+    },
+    focus: {
+        live: "Live now",
+        next: "Next up",
+        enter: "Enter the arena",
+        workspace: "Open the workspace",
+        score: "your score: {{points}}",
+        briefing: "Open briefing",
+        quiet: "Nothing scheduled",
+        quietTitle: "A good day to practise",
+        quietHint:
+            "No contest is running or coming up. Pick up where you left off, browse the archive, or join a contest with a code.",
+        resume: "Continue {{title}}",
+        archive: "Problem archive",
+    },
+    also: "Also on the calendar",
+    recent: "Recent contests",
+    stats: {
+        rating: "Rating",
+        toNext: "{{points}} to {{rank}}",
+        topRank: "Highest rank reached",
+        solved: "Solved",
+        problems: "problems in this organisation",
+        accuracy: "Accepted",
+        submissions_one: "of {{count}} submission",
+        submissions_other: "of {{count}} submissions",
+    },
+    practice: {
+        title: "Pick up where you left off",
+    },
+};
+
+export const season = {
+    summary_one: "{{count}} contest in this organisation",
+    summary_other: "{{count}} contests in this organisation",
+    points: "pts",
+    organiser: "Organiser",
+    live: "Live now",
+    upcoming: "Upcoming",
+    empty: "No contests match.",
+    filters: {
+        all: "All",
+        mine: "Registered",
+        official: "Official",
+        exams: "Exams",
+    },
+};
+
+export const archive = {
+    search: "Search problems or contests…",
+    progress_one: "solved · {{count}} in progress",
+    progress_other: "solved · {{count}} in progress",
+    count_one: "{{count}} problem",
+    count_other: "{{count}} problems",
+    reset: "Reset",
+    empty: "No problems match these filters.",
+    status: {
+        all: "All",
+        todo: "To do",
+        started: "In progress",
+        solved: "Solved",
+    },
+    difficulty: {
+        label: "Difficulty",
+        any: "Any difficulty",
+        easy: "Easy (under 1300)",
+        medium: "Medium (1300–1700)",
+        hard: "Hard (1800+)",
+    },
+};

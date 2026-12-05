@@ -2,10 +2,10 @@ import type { Translation } from "../../types";
 import type { submissions as en } from "../en/submissions";
 
 export const submissions: Translation<typeof en> = {
+    backToWorkspace: "{{problem}} · predaje",
+    by: "predao/la: {{name}}",
     empty: "Još nema poslanih rješenja :(",
-    processing: "Obrađujem…",
     title: "Rješenje #{{id}}",
-    backToProblem: "Natrag na zadatak",
     table: {
         user: "Korisnik",
         verdict: "Ishod",
@@ -16,16 +16,13 @@ export const submissions: Translation<typeof en> = {
         samples: "Primjeri",
         final: "Finalno",
         submitted: "Poslano",
-        cluster: "Grupa",
-        sample: "Primjer",
         testcase: "Test podatak",
-        files: "Datoteke",
         rejudge: "Ponovno evaluiraj",
     },
     body: {
         final: "Konačno",
         setFinal: "Postavi kao konačno",
-        notSubmitted: "Nije predano",
+        notSubmitted: "Nije konačno",
         clusterIndex: "Grupa {{index}}",
         sampleIndex: "Primjer {{index}}",
         testcaseIndex: "Test podatak {{index}}",

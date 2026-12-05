@@ -56,6 +56,7 @@ export const errors = {
     pageCrashed: "This page failed to load.",
     retry: "Try again",
     goHome: "Go to dashboard",
+    goBack: "Go back",
 };
 
 export const nav = {
@@ -67,13 +68,27 @@ export const nav = {
     admin: "Admin",
     logout: "Log out",
     switchOrganisation: "Switch organisation",
+    searchOrganisations: "Search organisations…",
+    noOrganisations: "No organisations found.",
     manageOrganisations: "All organisations",
+    recentOrganisations: "Recent",
+    organisationMembers: "Members and settings",
     menu: "Menu",
+    copyToken: "Copy token (dev)",
     notifications: {
         label: "Notifications",
         empty: "You're up to date!",
+        emptyHint: "Contest reminders, answers and announcements from the last two days land here.",
         official: "Official",
+        unread: "{{count}} new",
         markRead: "Mark all as read",
+        events: {
+            "contest-start": "Starting soon",
+            "contest-end": "Ending soon",
+            "new-question": "New question",
+            "question-answer": "Your question was answered",
+            "new-announcement": "New announcement",
+        },
         types: {
             "contest-start": "Contest {{data}} is starting soon",
             "contest-end": "Contest {{data}} is ending soon",

@@ -1,52 +1,68 @@
 import { ContestMemberPermissions } from "@kontestis/models";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import {
-    Activity,
-    BarChart3,
-    ExternalLink,
-    LayoutGrid,
-    Megaphone,
-    MessageSquare,
-    ShieldAlert,
-    Users,
-} from "lucide-react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 
 import { useCurrentUser } from "@/api/auth";
 import { contestQueries } from "@/api/contests";
 import { organisationQueries } from "@/api/organisations";
 import { AsyncBoundary } from "@/components/common/AsyncBoundary";
 import { EmptyState } from "@/components/common/EmptyState";
-import { PageHeader } from "@/components/common/PageHeader";
-import { ContestPhaseBadge } from "@/components/contest/ContestPhaseBadge";
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
+import { ManagementHeader } from "@/features/management/ManagementHeader";
 import { useManagedContest } from "@/features/management/useManagedContest";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { canInContest } from "@/lib/permissions";
-import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui";
 
-const tabs = [
-    { path: "overview", icon: Activity },
-    { path: "problems", icon: LayoutGrid },
-    { path: "announcements", icon: Megaphone },
-    { path: "questions", icon: MessageSquare },
-    { path: "participants", icon: Users },
-    { path: "results", icon: BarChart3 },
+/**
+ * The centred column every section page sits in: block flow, a gap between its sections, and at
+ * least as tall as the pane so a page may stretch (`flex-1`) to fill it.
+ */
+const SECTIONS = [
+    "overview",
+    "problems",
+    "announcements",
+    "questions",
+    "participants",
+    "results",
 ] as const;
 
+type Section = (typeof SECTIONS)[number];
+
+const frame =
+    "mx-auto flex min-h-full w-full max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8";
+
+/**
+ * The organiser's workspace for one contest ("mission control"): a persistent header with the
+ * sections, the clock and what is waiting, above one scrolling area that frames the section
+ * pages. It is the staff side of the contest arena and, like it, owns the whole content area.
+ */
 export const ContestManagementLayout = () => {
     const { t } = useTranslation();
-    const location = useLocation();
     const user = useCurrentUser();
     const contest = useManagedContest();
+    const { pathname } = useLocation();
+    const scroller = useRef<HTMLDivElement>(null);
+
+    const setWorkspaceContestId = useUiStore((state) => state.setWorkspaceContestId);
+    const contestKey = contest.id.toString();
+    // "/management/<id>/<section>/…": which of the header's sections is on screen
+    const segment = pathname.split("/")[3] as Section | undefined;
+    const section = segment && SECTIONS.includes(segment) ? segment : "overview";
+    const sectionName = t(`management.layout.tabs.${section}`);
+
+    usePageTitle(`${sectionName} · ${contest.name}`);
+
+    // lets the command palette offer this contest's sections and open its problems in the studio
+    useEffect(() => {
+        setWorkspaceContestId(contestKey);
+
+        return () => setWorkspaceContestId(null);
+    }, [contestKey, setWorkspaceContestId]);
+
     const { data: member } = useSuspenseQuery(contestQueries.member(contest.id, user.id));
     const { data: memberships } = useSuspenseQuery(organisationQueries.selfMemberships());
 
@@ -54,87 +70,54 @@ export const ContestManagementLayout = () => {
         (it) => it.organisation_id === contest.organisation_id
     )?.permissions;
 
-    const allowed = canInContest(
-        user,
-        member.contest_permissions,
-        organisationPermissions,
-        ContestMemberPermissions.VIEW_PRIVATE
-    );
+    const can = (permission: ContestMemberPermissions) =>
+        canInContest(user, member.contest_permissions, organisationPermissions, permission);
 
-    if (!allowed) return <EmptyState icon={ShieldAlert} title={t("management.layout.forbidden")} />;
+    // this pane scrolls, not the shell's <main>, so a new section has to be scrolled up here
+    useEffect(() => {
+        scroller.current?.scrollTo({ top: 0 });
+    }, [pathname]);
 
-    const visibleTabs = tabs.filter((tab) => tab.path !== "results" || contest.exam);
-    const current = visibleTabs.find((tab) =>
-        location.pathname.startsWith(`/management/${contest.id}/${tab.path}`)
-    );
-
-    return (
-        <div className="flex w-full flex-col gap-6">
-            <Breadcrumb>
-                <BreadcrumbList>
-                    <BreadcrumbItem>
-                        <BreadcrumbLink asChild>
-                            <Link to="/management">{t("management.layout.breadcrumb")}</Link>
-                        </BreadcrumbLink>
-                    </BreadcrumbItem>
-                    <BreadcrumbSeparator />
-                    <BreadcrumbItem>
-                        {current ? (
-                            <BreadcrumbLink asChild>
-                                <Link to={`/management/${contest.id}/overview`}>
-                                    {contest.name}
-                                </Link>
-                            </BreadcrumbLink>
-                        ) : (
-                            <BreadcrumbPage>{contest.name}</BreadcrumbPage>
-                        )}
-                    </BreadcrumbItem>
-                    {current && (
-                        <>
-                            <BreadcrumbSeparator />
-                            <BreadcrumbItem>
-                                <BreadcrumbPage>
-                                    {t(`management.layout.tabs.${current.path}`)}
-                                </BreadcrumbPage>
-                            </BreadcrumbItem>
-                        </>
-                    )}
-                </BreadcrumbList>
-            </Breadcrumb>
-            <PageHeader
-                title={contest.name}
-                description={<ContestPhaseBadge contest={contest} />}
-                actions={
-                    <Button variant="outline" size="sm" asChild>
-                        <Link to={`/contest/${contest.id}`}>
-                            <ExternalLink />
-                            {t("management.layout.viewAsParticipant")}
+    if (!can(ContestMemberPermissions.VIEW_PRIVATE))
+        return (
+            <EmptyState
+                icon={ShieldAlert}
+                title={t("management.layout.forbidden")}
+                description={t("management.layout.forbiddenHint")}
+                className="flex-1 px-4"
+                action={
+                    <Button variant="outline" size="sm" className="mt-2" asChild>
+                        <Link to="/management">
+                            <ArrowLeft />
+                            {t("management.layout.back")}
                         </Link>
                     </Button>
                 }
             />
-            <nav className="bg-muted/70 -mt-2 flex w-full overflow-x-auto rounded-md border">
-                {visibleTabs.map((tab) => (
-                    <NavLink
-                        key={tab.path}
-                        to={tab.path}
-                        className={({ isActive }) =>
-                            cn(
-                                "relative flex flex-1 items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors",
-                                "text-muted-foreground hover:bg-muted hover:text-foreground",
-                                isActive &&
-                                    "text-foreground bg-background after:bg-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5"
-                            )
-                        }
-                    >
-                        <tab.icon className="size-4" />
-                        {t(`management.layout.tabs.${tab.path}`)}
-                    </NavLink>
-                ))}
-            </nav>
-            <AsyncBoundary>
-                <Outlet />
-            </AsyncBoundary>
+        );
+
+    return (
+        <div className="flex min-h-0 flex-1 flex-col">
+            <ManagementHeader
+                contest={contest}
+                canViewQuestions={can(ContestMemberPermissions.VIEW_QUESTIONS)}
+            />
+            <div
+                ref={scroller}
+                className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto short:overflow-x-clip short:overflow-y-visible"
+            >
+                <div className={frame}>
+                    {/* the problem board brings its own visible heading */}
+                    {!pathname.endsWith("/problems") && (
+                        <h1 className="sr-only">
+                            {sectionName} · {contest.name}
+                        </h1>
+                    )}
+                    <AsyncBoundary>
+                        <Outlet />
+                    </AsyncBoundary>
+                </div>
+            </div>
         </div>
     );
 };

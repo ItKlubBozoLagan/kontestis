@@ -10,14 +10,54 @@ import {
     useUpdateGradingScale,
 } from "@/api/contests";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { Section } from "@/components/common/Section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const validPercentage = (value: string) =>
     value.trim() !== "" && Number(value) >= 0 && Number(value) <= 100;
 
-const ScaleRow = ({ contestId, scale }: { contestId: bigint; scale: ExamGradingScale }) => {
+const PercentInput = ({
+    value,
+    onChange,
+    label,
+    id,
+    placeholder,
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    label: string;
+    id?: string;
+    placeholder?: string;
+}) => (
+    <div className="relative w-24 shrink-0">
+        <Input
+            id={id}
+            type="number"
+            min={0}
+            max={100}
+            step="any"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            aria-label={label}
+            placeholder={placeholder}
+            className="h-8 pr-7 font-mono tabular-nums"
+        />
+        <span className="text-muted-foreground pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-sm">
+            %
+        </span>
+    </div>
+);
+
+const ScaleRow = ({
+    contestId,
+    scale,
+    count,
+}: {
+    contestId: bigint;
+    scale: ExamGradingScale;
+    count: number | undefined;
+}) => {
     const { t } = useTranslation();
     const update = useUpdateGradingScale(contestId);
     const remove = useDeleteGradingScale(contestId);
@@ -44,62 +84,108 @@ const ScaleRow = ({ contestId, scale }: { contestId: bigint; scale: ExamGradingS
                 value={grade}
                 onChange={(event) => setGrade(event.target.value)}
                 aria-label={t("management.results.gradingScale.grade")}
-                className="w-24 font-semibold"
+                className="h-8 min-w-0 flex-1 font-semibold"
             />
-            <div className="relative w-28">
-                <Input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="any"
-                    value={percentage}
-                    onChange={(event) => setPercentage(event.target.value)}
-                    aria-label={t("management.results.gradingScale.percentage")}
-                    className="pr-7 font-mono"
-                />
-                <span className="text-muted-foreground absolute top-1/2 right-2.5 -translate-y-1/2 text-sm">
-                    %
+            <PercentInput
+                value={percentage}
+                onChange={setPercentage}
+                label={t("management.results.gradingScale.percentage")}
+            />
+            {count !== undefined && (
+                <span
+                    className="text-muted-foreground w-7 shrink-0 text-right font-mono text-xs tabular-nums"
+                    title={t("management.results.gradingScale.holders", { count })}
+                >
+                    ×{count}
                 </span>
-            </div>
-            <Button
-                type="submit"
-                variant="ghost"
-                size="icon"
-                className="size-8"
-                disabled={!dirty || update.isPending}
-                aria-label={t("common.save")}
-            >
-                <Check />
-            </Button>
-            <ConfirmDialog
-                onConfirm={() =>
-                    remove.mutateAsync(scale.id, {
-                        onSuccess: () =>
-                            toast.success(t("management.results.gradingScale.deleted")),
-                    })
-                }
-                trigger={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive size-8"
-                        aria-label={t("common.delete")}
-                    >
-                        <Trash2 />
-                    </Button>
-                }
-            />
+            )}
+            {dirty ? (
+                <Button
+                    type="submit"
+                    size="icon"
+                    className="size-8 shrink-0"
+                    disabled={update.isPending || !grade.trim() || !validPercentage(percentage)}
+                    aria-label={t("management.results.gradingScale.saveGrade", {
+                        grade: scale.grade,
+                    })}
+                >
+                    <Check />
+                </Button>
+            ) : (
+                <ConfirmDialog
+                    title={t("management.results.gradingScale.deleteTitle", {
+                        grade: scale.grade,
+                    })}
+                    description={t("management.results.gradingScale.deleteDescription")}
+                    confirmLabel={t("management.results.gradingScale.deleteGrade", {
+                        grade: scale.grade,
+                    })}
+                    onConfirm={() =>
+                        remove.mutateAsync(scale.id, {
+                            onSuccess: () =>
+                                toast.success(t("management.results.gradingScale.deleted")),
+                        })
+                    }
+                    trigger={
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="text-muted-foreground hover:text-destructive size-8 shrink-0"
+                            aria-label={t("management.results.gradingScale.deleteGrade", {
+                                grade: scale.grade,
+                            })}
+                        >
+                            <Trash2 />
+                        </Button>
+                    }
+                />
+            )}
         </form>
     );
 };
 
+/** The thresholds on one 0–100% line, so gaps and crowded grades are visible at a glance. */
+const ScaleLine = ({ scales }: { scales: ExamGradingScale[] }) => (
+    <div className="relative mt-1 mb-5 h-1.5" aria-hidden>
+        <div className="bg-muted absolute inset-0 rounded-full" />
+        {scales.map((scale, index) => {
+            const end = index === 0 ? 100 : scales[index - 1].percentage;
+            const start = Math.max(0, Math.min(100, scale.percentage));
+
+            return (
+                <div
+                    key={scale.id.toString()}
+                    className="absolute inset-y-0"
+                    style={{ left: `${start}%`, width: `${Math.max(0, end - start)}%` }}
+                >
+                    <div
+                        className="bg-primary h-full rounded-full"
+                        style={{ opacity: 1 - (index / scales.length) * 0.75 }}
+                    />
+                    <span className="bg-card absolute inset-y-0 -left-px w-0.5" />
+                    <span className="text-muted-foreground absolute top-2.5 left-0 -translate-x-1/2 font-mono text-[10px] whitespace-nowrap">
+                        {scale.grade}
+                    </span>
+                </div>
+            );
+        })}
+    </div>
+);
+
+/**
+ * The grading scale of an exam: each grade with the share of points it takes. Edited in place
+ * next to the results it grades, with how many participants currently land on each grade.
+ */
 export const GradingScaleSection = ({
     contestId,
     scales,
+    counts,
 }: {
     contestId: bigint;
     scales: ExamGradingScale[];
+    /** grade -> number of participants currently holding it */
+    counts?: Map<string, number>;
 }) => {
     const { t } = useTranslation();
     const create = useCreateGradingScale(contestId);
@@ -107,73 +193,92 @@ export const GradingScaleSection = ({
     const [percentage, setPercentage] = useState("");
 
     const sorted = [...scales].sort((a, b) => b.percentage - a.percentage);
+    const ready = grade.trim() !== "" && validPercentage(percentage);
 
     return (
-        <Section
-            title={t("management.results.gradingScale.title")}
-            icon={GraduationCap}
-            className="h-fit"
-        >
-            <div className="flex flex-col gap-3">
-                <p className="text-muted-foreground text-sm">
+        <section className="panel flex h-fit w-full flex-col gap-3 p-4">
+            <header className="flex flex-col gap-1">
+                <h2 className="eyebrow flex items-center gap-1.5">
+                    <GraduationCap className="size-3.5" />
+                    {t("management.results.gradingScale.title")}
+                </h2>
+                <p className="text-muted-foreground text-xs">
                     {t("management.results.gradingScale.description")}
                 </p>
-                {sorted.length === 0 && (
-                    <p className="text-muted-foreground text-sm italic">
-                        {t("management.results.gradingScale.empty")}
-                    </p>
-                )}
-                {sorted.map((scale) => (
-                    <ScaleRow
-                        key={`${scale.id}-${scale.grade}-${scale.percentage}`}
-                        contestId={contestId}
-                        scale={scale}
-                    />
-                ))}
-                <form
-                    className="flex items-center gap-2 border-t pt-3"
-                    onSubmit={(event) => {
-                        event.preventDefault();
+            </header>
+            {sorted.length === 0 ? (
+                <p className="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-sm">
+                    {t("management.results.gradingScale.empty")}
+                </p>
+            ) : (
+                <>
+                    <ScaleLine scales={sorted} />
+                    <div className="flex flex-col gap-2">
+                        {sorted.map((scale) => (
+                            <ScaleRow
+                                key={`${scale.id}-${scale.grade}-${scale.percentage}`}
+                                contestId={contestId}
+                                scale={scale}
+                                count={counts ? counts.get(scale.grade) ?? 0 : undefined}
+                            />
+                        ))}
+                    </div>
+                </>
+            )}
+            <form
+                className="flex items-end gap-2 border-t pt-3"
+                onSubmit={(event) => {
+                    event.preventDefault();
 
-                        if (!grade.trim() || !validPercentage(percentage)) return;
+                    if (!ready) return;
 
-                        create.mutate(
-                            { grade: grade.trim(), percentage: Number(percentage) },
-                            {
-                                onSuccess: () => {
-                                    setGrade("");
-                                    setPercentage("");
-                                },
-                            }
-                        );
-                    }}
-                >
+                    create.mutate(
+                        { grade: grade.trim(), percentage: Number(percentage) },
+                        {
+                            onSuccess: () => {
+                                setGrade("");
+                                setPercentage("");
+                            },
+                        }
+                    );
+                }}
+            >
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <Label htmlFor={`new-grade-${contestId}`} className="text-xs">
+                        {t("management.results.gradingScale.grade")}
+                    </Label>
                     <Input
+                        id={`new-grade-${contestId}`}
                         value={grade}
                         onChange={(event) => setGrade(event.target.value)}
-                        placeholder={t("management.results.gradingScale.grade")}
-                        className="w-24"
+                        placeholder={t("management.results.gradingScale.gradeExample")}
+                        className="h-8"
                     />
-                    <Input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="any"
+                </div>
+                <div className="flex flex-col gap-1">
+                    <Label htmlFor={`new-percentage-${contestId}`} className="text-xs">
+                        {t("management.results.gradingScale.percentage")}
+                    </Label>
+                    <PercentInput
+                        id={`new-percentage-${contestId}`}
                         value={percentage}
-                        onChange={(event) => setPercentage(event.target.value)}
-                        placeholder={t("management.results.gradingScale.percentage")}
-                        className="w-28"
+                        onChange={setPercentage}
+                        label={t("management.results.gradingScale.percentage")}
+                        placeholder="50"
                     />
-                    <Button
-                        type="submit"
-                        size="sm"
-                        disabled={create.isPending || !grade.trim() || !validPercentage(percentage)}
-                    >
-                        <Plus />
+                </div>
+                <Button
+                    type="submit"
+                    size="sm"
+                    disabled={create.isPending || !ready}
+                    aria-label={t("management.results.gradingScale.add")}
+                >
+                    <Plus />
+                    <span className="hidden sm:inline xl:hidden 2xl:inline">
                         {t("management.results.gradingScale.add")}
-                    </Button>
-                </form>
-            </div>
-        </Section>
+                    </span>
+                </Button>
+            </form>
+        </section>
     );
 };

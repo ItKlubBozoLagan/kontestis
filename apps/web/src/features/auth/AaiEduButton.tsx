@@ -5,8 +5,21 @@ import { useSearchParams } from "react-router";
 import { authQueries } from "@/api/auth";
 import { Button } from "@/components/ui/button";
 import { rememberLoginRedirect } from "@/lib/loginRedirect";
+import { cn } from "@/lib/utils";
 
-export const AaiEduButton = ({ purpose }: { purpose: "login" | "link" }) => {
+/**
+ * Starts the AAI@EduHr round trip, either to log in or to link the identity to the current
+ * account. A login remembers `?redirect=` first, because the address bar will not survive the
+ * trip. The logo is black on transparent, so in the dark theme its lightness is flipped (hue
+ * kept) instead of shipping a second asset.
+ */
+export const AaiEduButton = ({
+    purpose,
+    className,
+}: {
+    purpose: "login" | "link";
+    className?: string;
+}) => {
     const { t } = useTranslation();
     const { data } = useQuery(authQueries.aaiEduUrl(purpose));
     const [params] = useSearchParams();
@@ -14,8 +27,9 @@ export const AaiEduButton = ({ purpose }: { purpose: "login" | "link" }) => {
     return (
         <Button
             variant="outline"
-            className="h-11 w-64 gap-2"
+            className={cn("h-11 w-64 gap-2", className)}
             disabled={!data}
+            aria-label={purpose === "login" ? t("auth.sso.aai") : undefined}
             onClick={() => {
                 if (!data) return;
 
@@ -24,7 +38,11 @@ export const AaiEduButton = ({ purpose }: { purpose: "login" | "link" }) => {
                 window.location.href = data.url;
             }}
         >
-            <img src="/aai-edu.svg" alt="AAI@EduHr" className="h-5" />
+            <img
+                src="/aai-edu.svg"
+                alt={purpose === "login" ? "" : "AAI@EduHr"}
+                className="h-6 dark:hue-rotate-180 dark:invert"
+            />
             {purpose === "link" && <span className="font-semibold">{t("auth.aai.link")}</span>}
         </Button>
     );
