@@ -54,7 +54,7 @@ const ContestSchema = Type.Object({
     start_time_millis: Type.Number(),
     duration_seconds: Type.Number({
         minimum: 10 * 60,
-        maximum: 7 * 24 * 60 * 60,
+        maximum: 30 * 24 * 60 * 60,
     }),
     show_leaderboard: Type.Boolean({ default: true }),
     public: Type.Boolean(),
