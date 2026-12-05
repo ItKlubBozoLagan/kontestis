@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router";
 
 import { authQueries } from "@/api/auth";
 import { Button } from "@/components/ui/button";
-import { rememberLoginRedirect } from "@/features/auth/loginRedirect";
+import { rememberLoginRedirect } from "@/lib/loginRedirect";
 import { cn } from "@/lib/utils";
 
 /**

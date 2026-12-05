@@ -45,7 +45,7 @@ export type ProblemDetails = {
 
 export type AxiosEvaluationResponse = [EvaluationResult[], undefined] | [undefined, AxiosError];
 
-const updateContestMemberScore = async (
+export const updateContestMemberScore = async (
     problemId: Snowflake,
     userId: Snowflake,
     createdAt: Date,
@@ -180,7 +180,7 @@ export const splitAndEvaluateTestcases = async (
     return [data, undefined] as AxiosEvaluationResponse;
 };
 
-const evaluateCluster = async (
+export const evaluateCluster = async (
     problemDetails: ProblemDetails,
     cluster: Cluster,
     problem: Pick<Problem, "time_limit_millis" | "memory_limit_megabytes">,
@@ -192,6 +192,14 @@ const evaluateCluster = async (
             problemDetails.evaluation_variant === "output-only" ? testcases.slice(0, 1) : testcases
         )
     ).sort((a, b) => Number(a.id - b.id));
+
+    // nothing was judged (generation failed, an output file is missing, or the cluster is empty),
+    //  so the submission must end as evaluation_error instead of passing the cluster by default
+    if (testcases.length === 0) {
+        Logger.error(`cluster ${cluster.id} has no usable testcases`);
+
+        return;
+    }
 
     const testCasesById: Record<string, Testcase> = {};
 

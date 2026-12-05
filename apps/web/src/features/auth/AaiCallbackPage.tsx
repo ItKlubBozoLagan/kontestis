@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { useAaiEduExchange } from "@/api/auth";
 import { Logo } from "@/components/common/Logo";
-import { takeLoginRedirect } from "@/features/auth/loginRedirect";
+import { takeLoginRedirect } from "@/lib/loginRedirect";
 import { useSessionStore } from "@/stores/session";
 
 /**

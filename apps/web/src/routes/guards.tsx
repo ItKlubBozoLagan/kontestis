@@ -7,7 +7,7 @@ import { organisationQueries } from "@/api/organisations";
 import { ErrorView } from "@/components/common/ErrorView";
 import { FullPageSpinner } from "@/components/common/Spinner";
 import { AppShell } from "@/components/layout/AppShell";
-import { isLocalPath } from "@/features/auth/loginRedirect";
+import { isLocalPath } from "@/lib/loginRedirect";
 import { useOrganisationStore } from "@/stores/organisation";
 import { useSessionStore } from "@/stores/session";
 

@@ -27,7 +27,7 @@ import {
 import { extractUser } from "../../extractors/extractUser";
 import { isContestOver, isContestRunning, pushContestNotifications } from "../../lib/contest";
 import { generateDocument } from "../../lib/document";
-import { generateSnowflake } from "../../lib/snowflake";
+import { generateSnowflake, getSnowflakeRange, getSnowflakeTime } from "../../lib/snowflake";
 import { listVisibleContests } from "../../lib/visibility";
 import { useValidation } from "../../middlewares/useValidation";
 import {
@@ -39,6 +39,7 @@ import {
 } from "../../preconditions/hasPermission";
 import { Repositories } from "../../repositories/Repositories";
 import { randomSequence } from "../../utils/random";
+import { R } from "../../utils/remeda";
 import { respond } from "../../utils/response";
 import ContestAnnouncementHandler from "./ContestAnnouncementHandler";
 import ContestGradingHandler from "./ContestGradingHandler";
@@ -405,6 +406,16 @@ ContestHandler.get("/members/self", async (req, res) => {
     );
 });
 
+const bestSubmissionTimes = (submissionIds: Record<string, string>) => {
+    const bestSubmissionAt = R.mapValues(submissionIds, (id) => getSnowflakeTime(BigInt(id)));
+    const times = Object.values(bestSubmissionAt).map((time) => time.getTime());
+
+    return {
+        best_submission_at: bestSubmissionAt,
+        score_reached_at: times.length > 0 ? new Date(Math.max(...times)) : undefined,
+    };
+};
+
 const LeaderboardQuerySchema = Type.Object({
     show_all_users: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
 });
@@ -424,7 +435,11 @@ ContestHandler.get(
 
         const joinedMembers = await Repositories.contest_members.selectLeaderboard(
             contest.id,
-            contest.organisation_id
+            contest.organisation_id,
+            getSnowflakeRange(
+                contest.start_time,
+                new Date(contest.start_time.getTime() + contest.duration_seconds * 1000)
+            )
         );
 
         if (
@@ -466,6 +481,7 @@ ContestHandler.get(
                     edu_full_name,
                     edu_email,
                     organisation_elo,
+                    best_submission_ids,
                     ...member
                 }) => ({
                     ...member,
@@ -475,6 +491,7 @@ ContestHandler.get(
                     email_domain: user_email!.split("@").at(-1),
                     edu_mail_domain: edu_email?.split("@").at(-1),
                     score: member.score ?? {},
+                    ...bestSubmissionTimes(best_submission_ids),
                 })
             )
         );

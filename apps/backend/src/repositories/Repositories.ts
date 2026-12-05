@@ -27,6 +27,7 @@ export type ContestLeaderboardRow = KontestisTables["contest_members"] & {
     edu_full_name: string | null;
     edu_email: string | null;
     organisation_elo: number | null;
+    best_submission_ids: Record<string, string>;
 };
 
 export type EloParticipant = KontestisTables["contest_members"] & {
@@ -204,7 +205,15 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
         return Database.setMapEntry(member, map, problemId, score, this.runner);
     }
 
-    selectLeaderboard(contestId: bigint, organisationId: bigint): Promise<ContestLeaderboardRow[]> {
+    /**
+     * `submissionIdRange` bounds the submissions considered for `best_submission_ids`, expressing
+     * the contest window as snowflakes.
+     */
+    selectLeaderboard(
+        contestId: bigint,
+        organisationId: bigint,
+        submissionIdRange: [bigint, bigint]
+    ): Promise<ContestLeaderboardRow[]> {
         return this.query(
             `SELECT cm.*,
                     u.full_name AS user_full_name,
@@ -224,7 +233,20 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
                         FROM contest_member_exam_scores scores
                         WHERE (scores.contest_member_id, scores.contest_id, scores.user_id) =
                               (cm.id, cm.contest_id, cm.user_id)
-                    ), '{}'::jsonb) AS exam_score
+                    ), '{}'::jsonb) AS exam_score,
+                    COALESCE((
+                        SELECT jsonb_object_agg(best.problem_id::text, best.id::text)
+                        FROM (
+                            SELECT DISTINCT ON (s.problem_id) s.problem_id, s.id
+                            FROM submissions s
+                            JOIN problems p ON p.id = s.problem_id
+                            WHERE p.contest_id = cm.contest_id
+                              AND s.user_id = cm.user_id
+                              AND s.id BETWEEN $3 AND $4
+                              AND s.awarded_score > 0
+                            ORDER BY s.problem_id, s.awarded_score DESC, s.id
+                        ) best
+                    ), '{}'::jsonb) AS best_submission_ids
              FROM contest_members cm
              LEFT JOIN users u ON u.id = cm.user_id
              LEFT JOIN edu_users eu ON eu.id = cm.user_id
@@ -236,7 +258,7 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
                  LIMIT 1
              ) organisation_member ON true
              WHERE cm.contest_id = $1`,
-            [contestId, organisationId]
+            [contestId, organisationId, ...submissionIdRange]
         );
     }
 
