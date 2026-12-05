@@ -27,8 +27,3 @@ export const useExamFinals = (contest: Pick<Contest, "id" | "exam">, enabled = t
 
     return { ...query, byProblem };
 };
-
-export const examChip = {
-    chosen: "border-sky-400 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950/70 dark:text-sky-100",
-    missing: "border-border bg-card text-foreground",
-};

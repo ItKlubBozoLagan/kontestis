@@ -1,261 +1,216 @@
-import { zodResolver } from "@hookform/resolvers/zod";
-import {
-    ContestMemberPermissionNames,
-    ContestMemberPermissions,
-    type ContestMemberWithInfo,
-} from "@kontestis/models";
+import { ContestMemberPermissions, type ContestMemberWithInfo } from "@kontestis/models";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
-import { KeyRound, Trash2, UserPlus } from "lucide-react";
-import { hasPermission } from "permissio";
-import { useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { Search, UserRoundX } from "lucide-react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { z } from "zod";
 
 import { useCurrentUser } from "@/api/auth";
 import { contestQueries, useRemoveContestMember, useUpdateContestMember } from "@/api/contests";
-import { useAddContestParticipant } from "@/api/extra-management";
-import { RankBadge } from "@/components/badges/RankBadge";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { DataTable } from "@/components/common/DataTable";
-import { PermissionsDialog } from "@/components/common/PermissionsDialog";
-import { Section } from "@/components/common/Section";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { BulkTemporaryUsers } from "@/features/management/participants/BulkTemporaryUsers";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { AddPeople } from "@/features/management/participants/AddPeople";
+import {
+    TemporaryAccountsSheet,
+    useTemporaryAccounts,
+} from "@/features/management/participants/BulkTemporaryUsers";
+import { type MemberActions, MemberRow } from "@/features/management/participants/MemberRow";
+import { type Role, roleOf } from "@/features/management/participants/roles";
 import { useManagedContest } from "@/features/management/useManagedContest";
 import { useContestAccess } from "@/hooks/useContestAccess";
+import { useContestPhase } from "@/lib/clock";
 import { isAdmin } from "@/lib/permissions";
+import { cn } from "@/lib/utils";
 
-const isStaff = (member: ContestMemberWithInfo) =>
-    hasPermission(member.contest_permissions, ContestMemberPermissions.ADMIN) ||
-    hasPermission(member.contest_permissions, ContestMemberPermissions.VIEW_PRIVATE);
+type Filter = "all" | "contestants" | "staff";
+type Person = { member: ContestMemberWithInfo; role: Role };
 
-const AddParticipantForm = ({ contestId }: { contestId: bigint }) => {
+/** Rows rendered per group before "show all": a contest can have a thousand contestants. */
+const PAGE = 100;
+
+const matches = (member: ContestMemberWithInfo, needle: string) =>
+    !needle ||
+    [member.full_name, member.email_domain, member.edu_mail_domain ?? ""].some((value) =>
+        value.toLowerCase().includes(needle)
+    );
+
+const Group = ({
+    label,
+    people,
+    userId,
+    resultsBase,
+    actions,
+}: {
+    label: string;
+    people: Person[];
+    userId: bigint;
+    /** Set for exams: contestants link to their results. */
+    resultsBase?: string;
+    actions: MemberActions;
+}) => {
     const { t } = useTranslation();
-    const add = useAddContestParticipant(contestId);
-    const form = useForm({
-        resolver: zodResolver(z.object({ email: z.email() })),
-        defaultValues: { email: "" },
-    });
+    const [all, setAll] = useState(false);
+
+    if (people.length === 0) return null;
+
+    const visible = all ? people : people.slice(0, PAGE);
 
     return (
-        <Section title={t("management.participants.add.title")} icon={UserPlus}>
-            <Form {...form}>
-                <form
-                    className="flex flex-wrap items-start gap-2"
-                    onSubmit={form.handleSubmit(({ email }) =>
-                        add.mutate(email.trim().toLowerCase(), {
-                            onSuccess: () => {
-                                form.reset();
-                                toast.success(t("management.participants.add.added"));
-                            },
-                            onError: () =>
-                                form.setError("email", {
-                                    message: t("management.participants.add.failed"),
-                                }),
-                        })
-                    )}
-                >
-                    <FormField
-                        control={form.control}
-                        name="email"
-                        render={({ field }) => (
-                            <FormItem className="min-w-64 flex-1">
-                                <FormControl>
-                                    <Input
-                                        type="email"
-                                        placeholder={t("management.participants.add.placeholder")}
-                                        aria-label={t("management.participants.add.email")}
-                                        {...field}
-                                    />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                        )}
+        <section className="flex flex-col gap-2">
+            <h2 className="eyebrow flex items-center gap-1.5 px-1">
+                {label}
+                <span className="font-mono opacity-70">{people.length}</span>
+            </h2>
+            <ol className="panel divide-y overflow-hidden">
+                {visible.map(({ member, role }) => (
+                    <MemberRow
+                        key={member.id.toString()}
+                        member={member}
+                        role={role}
+                        self={member.user_id === userId}
+                        resultsHref={
+                            resultsBase && role === "contestant"
+                                ? `${resultsBase}/${member.user_id}`
+                                : undefined
+                        }
+                        actions={actions}
                     />
-                    <Button type="submit" disabled={add.isPending}>
-                        {t("management.participants.add.submit")}
-                    </Button>
-                </form>
-            </Form>
-        </Section>
+                ))}
+            </ol>
+            {people.length > PAGE && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground"
+                    onClick={() => setAll((value) => !value)}
+                >
+                    {all
+                        ? t("common.showLess")
+                        : t("management.participants.showAll", { count: people.length })}
+                </Button>
+            )}
+        </section>
     );
 };
 
+/**
+ * Everyone in the contest as a roster: staff (with what each is trusted to do) apart from the
+ * contestants, one search over names and domains, and the ways to let more people in right
+ * above it — by email, by invite code, or as a batch of temporary accounts.
+ */
 export const ParticipantsPage = () => {
     const { t } = useTranslation();
     const user = useCurrentUser();
     const contest = useManagedContest();
+    const phase = useContestPhase(contest);
     const { can } = useContestAccess(contest);
     const { data: members } = useSuspenseQuery(contestQueries.leaderboard(contest.id, true));
     const updateMember = useUpdateContestMember(contest.id);
     const removeMember = useRemoveContestMember(contest.id);
+    const accounts = useTemporaryAccounts();
+    const [filter, setFilter] = useState<Filter>("all");
+    const [search, setSearch] = useState("");
+    const needle = useDeferredValue(search).trim().toLowerCase();
 
-    const canEditPermissions = can(ContestMemberPermissions.EDIT_USER_PERMISSIONS);
-    const canRemove = can(ContestMemberPermissions.REMOVE_USER);
-
-    const sorted = useMemo(
+    const people = useMemo(
         () =>
-            [...members].sort(
-                (a, b) =>
-                    Number(isStaff(b)) - Number(isStaff(a)) ||
-                    a.full_name.localeCompare(b.full_name)
-            ),
+            [...members]
+                .sort((a, b) => a.full_name.localeCompare(b.full_name))
+                .map((member): Person => ({ member, role: roleOf(member) })),
         [members]
     );
 
-    const columns = useMemo<ColumnDef<ContestMemberWithInfo>[]>(
-        () => [
-            {
-                accessorKey: "full_name",
-                header: t("management.participants.table.name"),
-                cell: ({ row }) => (
-                    <span className="font-sans font-medium">{row.original.full_name}</span>
-                ),
-            },
-            {
-                id: "domain",
-                accessorFn: (member) => `${member.email_domain} ${member.edu_mail_domain ?? ""}`,
-                header: t("management.participants.table.domain"),
-                cell: ({ row }) => {
-                    const { email_domain: domain, edu_mail_domain: eduDomain } = row.original;
+    const staff = people.filter((person) => person.role !== "contestant");
+    const contestants = people.filter((person) => person.role === "contestant");
+    const counts = { all: people.length, contestants: contestants.length, staff: staff.length };
 
-                    return (
-                        <div className="flex flex-wrap gap-1">
-                            <Badge variant="outline">{domain}</Badge>
-                            {eduDomain && eduDomain.toLowerCase() !== domain.toLowerCase() && (
-                                <Badge
-                                    variant="outline"
-                                    className="border-sky-300 text-sky-800 dark:text-sky-300"
-                                >
-                                    {eduDomain}
-                                </Badge>
-                            )}
-                        </div>
-                    );
-                },
-            },
-            {
-                accessorKey: "elo",
-                header: t("management.participants.table.rating"),
-                cell: ({ row }) => <RankBadge elo={row.original.elo} showElo />,
-            },
-            {
-                id: "role",
-                accessorFn: (member) => (isStaff(member) ? 0 : 1),
-                header: t("management.participants.table.role"),
-                cell: ({ row }) =>
-                    isStaff(row.original) ? (
-                        <Badge variant="destructive">{t("management.participants.staff")}</Badge>
-                    ) : (
-                        <Badge variant="secondary">
-                            {t("management.participants.participant")}
-                        </Badge>
-                    ),
-            },
-            {
-                id: "actions",
-                header: "",
-                enableSorting: false,
-                meta: { className: "w-0" },
-                cell: ({ row }) => {
-                    const member = row.original;
-                    const self = member.user_id === user.id;
-
-                    return (
-                        <div className="flex justify-end gap-1 font-sans">
-                            <PermissionsDialog
-                                name={member.full_name}
-                                names={ContestMemberPermissionNames}
-                                bits={ContestMemberPermissions}
-                                value={member.contest_permissions}
-                                disabled={!canEditPermissions}
-                                canGrant={(bit) => can(bit)}
-                                onSave={(permissions) =>
-                                    updateMember.mutateAsync(
-                                        { userId: member.user_id, permissions },
-                                        {
-                                            onSuccess: () =>
-                                                toast.success(
-                                                    t("management.participants.permissionsSaved")
-                                                ),
-                                        }
-                                    )
-                                }
-                                trigger={
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={!canEditPermissions}
-                                    >
-                                        <KeyRound />
-                                        {t("management.participants.permissions")}
-                                    </Button>
-                                }
-                            />
-                            {canRemove &&
-                                !self &&
-                                !hasPermission(
-                                    member.contest_permissions,
-                                    ContestMemberPermissions.ADMIN
-                                ) && (
-                                    <ConfirmDialog
-                                        title={t("management.participants.removeTitle", {
-                                            name: member.full_name,
-                                        })}
-                                        description={t("management.participants.removeDescription")}
-                                        confirmLabel={t("management.participants.remove")}
-                                        onConfirm={() =>
-                                            removeMember.mutateAsync(member.user_id, {
-                                                onSuccess: () =>
-                                                    toast.success(
-                                                        t("management.participants.removed")
-                                                    ),
-                                            })
-                                        }
-                                        trigger={
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="text-destructive size-8"
-                                                aria-label={t("management.participants.remove")}
-                                            >
-                                                <Trash2 />
-                                            </Button>
-                                        }
-                                    />
-                                )}
-                        </div>
-                    );
-                },
-            },
-        ],
-        [t, user.id, can, canEditPermissions, canRemove, updateMember, removeMember]
+    const shown = (group: Person[], visible: boolean) =>
+        visible ? group.filter((person) => matches(person.member, needle)) : [];
+    // admins first: they are who to ask when something about the contest has to change
+    const shownStaff = shown(staff, filter !== "contestants").sort(
+        (a, b) => Number(b.role === "admin") - Number(a.role === "admin")
     );
+    const shownContestants = shown(contestants, filter !== "staff");
+
+    const actions: MemberActions = {
+        canEditPermissions: can(ContestMemberPermissions.EDIT_USER_PERMISSIONS),
+        canRemove: can(ContestMemberPermissions.REMOVE_USER),
+        canGrant: can,
+        onPermissions: (member, permissions) =>
+            updateMember.mutateAsync(
+                { userId: member.user_id, permissions },
+                { onSuccess: () => toast.success(t("management.participants.permissionsSaved")) }
+            ),
+        onRemove: (member) =>
+            removeMember.mutateAsync(member.user_id, {
+                onSuccess: () => toast.success(t("management.participants.removed")),
+            }),
+    };
 
     return (
-        <div className="flex flex-col gap-6">
-            {can(ContestMemberPermissions.ADD_USER) && (
-                <AddParticipantForm contestId={contest.id} />
-            )}
-            <DataTable
-                columns={columns}
-                data={sorted}
-                searchable
-                pageSize={50}
-                getRowId={(member) => member.id.toString()}
-                toolbar={
-                    <span className="text-muted-foreground text-sm">
-                        {t("management.participants.count", { count: members.length })}
-                    </span>
-                }
+        <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-6">
+            <AddPeople
+                contest={contest}
+                phase={phase}
+                canAdd={can(ContestMemberPermissions.ADD_USER)}
+                accounts={isAdmin(user) ? accounts : undefined}
             />
-            {isAdmin(user) && <BulkTemporaryUsers contest={contest} />}
+
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-72">
+                    <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                    <Input
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder={t("management.participants.search")}
+                        aria-label={t("management.participants.search")}
+                        className="bg-card h-8 pl-8"
+                    />
+                </div>
+                <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={filter}
+                    onValueChange={(value) => value && setFilter(value as Filter)}
+                >
+                    {(["all", "contestants", "staff"] as const).map((value) => (
+                        <ToggleGroupItem key={value} value={value} className="gap-1.5 px-3">
+                            {t(
+                                value === "all"
+                                    ? "management.participants.everyone"
+                                    : `management.participants.${value}`
+                            )}
+                            <span className="font-mono text-xs opacity-70">{counts[value]}</span>
+                        </ToggleGroupItem>
+                    ))}
+                </ToggleGroup>
+            </div>
+
+            {shownStaff.length + shownContestants.length === 0 && (
+                <div className="text-muted-foreground flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-14 text-center">
+                    <UserRoundX className="size-8 opacity-50" />
+                    <p className={cn("text-sm", !needle && "text-foreground font-medium")}>
+                        {needle ? t("common.noResults") : t("management.participants.empty")}
+                    </p>
+                </div>
+            )}
+
+            <Group
+                label={t("management.participants.staff")}
+                people={shownStaff}
+                userId={user.id}
+                actions={actions}
+            />
+            <Group
+                label={t("management.participants.contestants")}
+                people={shownContestants}
+                userId={user.id}
+                resultsBase={contest.exam ? `/management/${contest.id}/results` : undefined}
+                actions={actions}
+            />
+            {isAdmin(user) && <TemporaryAccountsSheet contest={contest} flow={accounts} />}
         </div>
     );
 };

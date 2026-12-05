@@ -9,10 +9,12 @@ export const TagInput = ({
     value,
     onChange,
     placeholder,
+    disabled,
 }: {
     value: string[];
     onChange: (tags: string[]) => void;
     placeholder?: string;
+    disabled?: boolean;
 }) => {
     const { t } = useTranslation();
     const [draft, setDraft] = useState("");
@@ -32,14 +34,16 @@ export const TagInput = ({
                     {value.map((tag) => (
                         <span key={tag} className="inline-flex items-center gap-0.5">
                             <TagBadge tag={tag} />
-                            <button
-                                type="button"
-                                aria-label={t("managementProblems.form.removeTag", { tag })}
-                                className="text-muted-foreground hover:text-destructive"
-                                onClick={() => onChange(value.filter((it) => it !== tag))}
-                            >
-                                <X className="size-3.5" />
-                            </button>
+                            {!disabled && (
+                                <button
+                                    type="button"
+                                    aria-label={t("managementProblems.form.removeTag", { tag })}
+                                    className="text-muted-foreground hover:text-bad focus-visible:ring-ring rounded outline-none focus-visible:ring-2"
+                                    onClick={() => onChange(value.filter((it) => it !== tag))}
+                                >
+                                    <X className="size-3.5" />
+                                </button>
+                            )}
                         </span>
                     ))}
                 </div>
@@ -47,6 +51,7 @@ export const TagInput = ({
             <Input
                 value={draft}
                 placeholder={placeholder}
+                disabled={disabled}
                 onChange={(event) => setDraft(event.target.value)}
                 onBlur={add}
                 onKeyDown={(event) => {

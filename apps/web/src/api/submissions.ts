@@ -85,14 +85,29 @@ export const getSubmissionFileUrl = (
         `/submission/files/${submissionId}/${clusterId}/${testcaseId}/${type}`
     );
 
-export const useSubmitSolution = (problemId: Id) => {
+type SentSolution = { language: EvaluationLanguage; code: string };
+
+/**
+ * Submits a solution. `onSubmitted` is part of the mutation itself rather than of the `mutate()`
+ * call, so it still runs when the component that submitted has unmounted in the meantime
+ * (TanStack Query drops per-call callbacks then) — contestants submit and move straight on.
+ */
+export const useSubmitSolution = (
+    problemId: Id,
+    onSubmitted?: (submission: bigint, sent: SentSolution) => void
+) => {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: (body: { language: EvaluationLanguage; code: string }) =>
+        mutationFn: (body: SentSolution) =>
             api.post<{ submission: bigint }>(`/submission/${problemId}`, body),
-        onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: ["submissions", "problem", key(problemId)] }),
+        onSuccess: ({ submission }, sent) => {
+            onSubmitted?.(submission, sent);
+
+            return queryClient.invalidateQueries({
+                queryKey: ["submissions", "problem", key(problemId)],
+            });
+        },
     });
 };
 

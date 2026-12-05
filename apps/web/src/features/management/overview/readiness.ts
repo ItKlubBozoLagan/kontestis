@@ -275,15 +275,21 @@ export const readinessChecks = (input: ReadinessInput): ReadinessCheck[] => [
     checkParticipants(input),
 ];
 
-export type ReadinessSummary = { status: CheckStatus; fails: number; warnings: number };
+export type ReadinessSummary = {
+    status: CheckStatus;
+    fails: number;
+    warnings: number;
+    passed: number;
+    total: number;
+};
 
 export const summarise = (checks: ReadinessCheck[]): ReadinessSummary => {
-    const fails = checks.filter((it) => it.status === "fail").length;
-    const warnings = checks.filter((it) => it.status === "warn").length;
-    const pending = checks.some((it) => it.status === "loading");
+    const count = (status: CheckStatus) => checks.filter((it) => it.status === status).length;
+    const fails = count("fail");
+    const warnings = count("warn");
 
     const status: CheckStatus =
-        fails > 0 ? "fail" : pending ? "loading" : warnings > 0 ? "warn" : "pass";
+        fails > 0 ? "fail" : count("loading") > 0 ? "loading" : warnings > 0 ? "warn" : "pass";
 
-    return { status, fails, warnings };
+    return { status, fails, warnings, passed: count("pass"), total: checks.length };
 };

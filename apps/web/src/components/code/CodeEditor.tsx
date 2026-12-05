@@ -7,8 +7,8 @@ import { StreamLanguage } from "@codemirror/language";
 import { gas } from "@codemirror/legacy-modes/mode/gas";
 import { oCaml } from "@codemirror/legacy-modes/mode/mllike";
 import type { EvaluationLanguage } from "@kontestis/models";
-import CodeMirror, { EditorView } from "@uiw/react-codemirror";
-import { useMemo } from "react";
+import CodeMirror, { EditorView, keymap, Prec } from "@uiw/react-codemirror";
+import { useMemo, useRef } from "react";
 
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
@@ -49,6 +49,11 @@ type Props = {
      * a form, so keyboard users can Tab through it to the controls that follow.
      */
     indentWithTab?: boolean;
+    /**
+     * Called on Ctrl/Cmd+Enter inside the editor. Without it CodeMirror's own binding for that
+     * chord (insert a blank line) wins and swallows the key.
+     */
+    onSubmit?: () => void;
 };
 
 export const CodeEditor = ({
@@ -61,11 +66,36 @@ export const CodeEditor = ({
     className,
     placeholder,
     indentWithTab = true,
+    onSubmit,
 }: Props) => {
     const { resolvedTheme } = useTheme();
+    const submit = useRef(onSubmit);
+
+    submit.current = onSubmit;
+
+    const submits = onSubmit !== undefined;
     const extensions = useMemo(
-        () => [...extensionFor(language), EditorView.lineWrapping],
-        [language]
+        () => [
+            ...extensionFor(language),
+            EditorView.lineWrapping,
+            ...(submits
+                ? [
+                      Prec.highest(
+                          keymap.of([
+                              {
+                                  key: "Mod-Enter",
+                                  run: () => {
+                                      submit.current?.();
+
+                                      return true;
+                                  },
+                              },
+                          ])
+                      ),
+                  ]
+                : []),
+        ],
+        [language, submits]
     );
 
     return (

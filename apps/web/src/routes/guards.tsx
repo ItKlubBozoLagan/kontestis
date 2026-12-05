@@ -7,6 +7,7 @@ import { organisationQueries } from "@/api/organisations";
 import { ErrorView } from "@/components/common/ErrorView";
 import { FullPageSpinner } from "@/components/common/Spinner";
 import { AppShell } from "@/components/layout/AppShell";
+import { isLocalPath } from "@/features/auth/loginRedirect";
 import { useOrganisationStore } from "@/stores/organisation";
 import { useSessionStore } from "@/stores/session";
 
@@ -18,7 +19,10 @@ export const GuestOnly = () => {
     const token = useSessionStore((state) => state.token);
     const [params] = useSearchParams();
 
-    if (token) return <Navigate to={params.get("redirect") ?? "/"} replace />;
+    const redirect = params.get("redirect");
+
+    // a link must not be able to send people to another site once they have logged in
+    if (token) return <Navigate to={redirect && isLocalPath(redirect) ? redirect : "/"} replace />;
 
     return <Outlet />;
 };

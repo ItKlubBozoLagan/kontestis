@@ -4,86 +4,132 @@
 @import "katex/dist/katex.min.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Very low viewports (landscape phones, 200–400% zoom): the shell stops being a fixed frame. */
+@custom-variant short (@media (max-height: 520px));
 
 /*
- * Kontestis palette: light, slate chrome, neutral surfaces and the
- * classic Kontestis blue (#4287f5) as the primary accent.
+ * Kontestis "Arena" palette. Graphite surfaces with a single blue accent; colour is reserved for
+ * signal (verdicts, scores, time pressure) so a glance at the screen answers "how am I doing".
  */
 :root {
-    --radius: 0.375rem;
-    --background: #ffffff;
-    --foreground: #171717;
+    --radius: 0.625rem;
+    --background: #f6f6f3;
+    --foreground: #17181b;
     --card: #ffffff;
-    --card-foreground: #171717;
+    --card-foreground: #17181b;
     --popover: #ffffff;
-    --popover-foreground: #171717;
-    --primary: #4287f5;
+    --popover-foreground: #17181b;
+    --primary: #245ec7;
     --primary-foreground: #ffffff;
-    --secondary: #f1f5f9;
-    --secondary-foreground: #1e293b;
-    --muted: #f5f5f5;
-    --muted-foreground: #737373;
-    --accent: #eef4fe;
-    --accent-foreground: #1e3a8a;
-    --destructive: #ef4444;
+    --secondary: #ecece8;
+    --secondary-foreground: #24262b;
+    --muted: #efefeb;
+    --muted-foreground: #5f646d;
+    --accent: #e6eefd;
+    --accent-foreground: #173b85;
+    --destructive: #bd1d2e;
     --destructive-foreground: #ffffff;
-    --success: #65c53a;
-    --warning: #f59e0b;
-    --border: #d4d4d4;
-    --input: #d4d4d4;
-    --ring: #4287f5;
-    --chart-1: #4287f5;
-    --chart-2: #65c53a;
-    --chart-3: #f59e0b;
-    --chart-4: #ec4899;
-    --chart-5: #8b5cf6;
-    --sidebar: #f1f5f9;
-    --sidebar-foreground: #334155;
-    --sidebar-primary: #4287f5;
+    --success: #0f7039;
+    --warning: #8a5700;
+    --border: #e1e1db;
+    --input: #d3d3cc;
+    --ring: #245ec7;
+    --chart-1: #2f6fe4;
+    --chart-2: #1f9d55;
+    --chart-3: #c9820a;
+    --chart-4: #d6409f;
+    --chart-5: #7c5cff;
+    --sidebar: #efefeb;
+    --sidebar-foreground: #3b3f47;
+    --sidebar-primary: #245ec7;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #e2e8f0;
-    --sidebar-accent-foreground: #0f172a;
-    --sidebar-border: #d4d4d4;
-    --sidebar-ring: #4287f5;
-    --nav: #f1f5f9;
+    --sidebar-accent: #e1e1db;
+    --sidebar-accent-foreground: #17181b;
+    --sidebar-border: #e1e1db;
+    --sidebar-ring: #245ec7;
+    --nav: #efefeb;
+    /*
+     * Signal colours. In the light theme they are dark enough to be used as small text on their
+     * own 12% tint (the "bg-ok/12 text-ok" chip) at WCAG AA, i.e. at least 4.5:1.
+     */
+    --ok: #0f7039;
+    --partial: #8a5700;
+    --bad: #bd1d2e;
+    --fault: #6a3cf0;
+    --pending: #245ec7;
+    /* podium places and the "official contest" trophy */
+    --gold: #8a5600;
+    --silver: #52525b;
+    --bronze: #9a3412;
+    --rail: #ecece7;
+    --shadow-color: 220 20% 20%;
 }
 
 .dark {
-    --background: #111111;
-    --foreground: #f5f5f5;
-    --card: #1d1d1d;
-    --card-foreground: #f5f5f5;
-    --popover: #1d1d1d;
-    --popover-foreground: #f5f5f5;
-    --primary: #4287f5;
-    --primary-foreground: #ffffff;
-    --secondary: #282828;
-    --secondary-foreground: #f5f5f5;
-    --muted: #1d1d1d;
-    --muted-foreground: #a3a3a3;
-    --accent: #1e293b;
-    --accent-foreground: #dbeafe;
-    --destructive: #ef4444;
-    --destructive-foreground: #ffffff;
-    --success: #7ef049;
-    --warning: #fbbf24;
-    --border: #333333;
-    --input: #3a3a3a;
-    --ring: #4287f5;
-    --sidebar: #080808;
-    --sidebar-foreground: #d4d4d4;
-    --sidebar-primary: #4287f5;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #282828;
-    --sidebar-accent-foreground: #f5f5f5;
-    --sidebar-border: #333333;
-    --sidebar-ring: #4287f5;
-    --nav: #080808;
+    --background: #0b0c0f;
+    --foreground: #e7e9ec;
+    --card: #111318;
+    --card-foreground: #e7e9ec;
+    --popover: #15181d;
+    --popover-foreground: #e7e9ec;
+    --primary: #5b9bff;
+    --primary-foreground: #06101f;
+    --secondary: #1b1e24;
+    --secondary-foreground: #e7e9ec;
+    --muted: #16181d;
+    --muted-foreground: #8b919b;
+    --accent: #162136;
+    --accent-foreground: #cfe0ff;
+    --destructive: #ff5d6c;
+    --destructive-foreground: #1a0508;
+    --success: #3fd68a;
+    --warning: #f2b441;
+    --border: #22252c;
+    --input: #2b2f37;
+    --ring: #5b9bff;
+    --chart-1: #5b9bff;
+    --chart-2: #3fd68a;
+    --chart-3: #f2b441;
+    --chart-4: #f472b6;
+    --chart-5: #a78bfa;
+    --sidebar: #08090b;
+    --sidebar-foreground: #c9cdd3;
+    --sidebar-primary: #5b9bff;
+    --sidebar-primary-foreground: #06101f;
+    --sidebar-accent: #1b1e24;
+    --sidebar-accent-foreground: #e7e9ec;
+    --sidebar-border: #22252c;
+    --sidebar-ring: #5b9bff;
+    --nav: #08090b;
+    --ok: #3fd68a;
+    --partial: #f2b441;
+    --bad: #ff5d6c;
+    --fault: #b392ff;
+    --pending: #5b9bff;
+    --gold: #fbbf24;
+    --silver: #d4d4d8;
+    --bronze: #fb923c;
+    --rail: #08090b;
+    --shadow-color: 0 0% 0%;
 }
 
 @theme inline {
-    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", monospace;
+    --font-serif: "Source Serif 4 Variable", ui-serif, Georgia, serif;
+    --color-ok: var(--ok);
+    --color-partial: var(--partial);
+    --color-bad: var(--bad);
+    --color-fault: var(--fault);
+    --color-pending: var(--pending);
+    --color-gold: var(--gold);
+    --color-silver: var(--silver);
+    --color-bronze: var(--bronze);
+    --color-rail: var(--rail);
+    --animate-rise: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    --animate-pop: pop 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+    --animate-scan: scan 1.4s linear infinite;
+    --animate-breathe: breathe 2.4s ease-in-out infinite;
     --color-background: var(--background);
     --color-foreground: var(--foreground);
     --color-card: var(--card);
@@ -125,17 +171,137 @@
     --radius-xl: calc(var(--radius) + 6px);
 }
 
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@keyframes pop {
+    from {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+}
+
+@keyframes scan {
+    from {
+        background-position: 200% 0;
+    }
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes breathe {
+    50% {
+        opacity: 0.35;
+    }
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
     }
     html {
         font-size: 14px;
     }
     body {
         @apply bg-background text-foreground font-sans antialiased;
-        scrollbar-gutter: stable;
+        font-feature-settings: "ss01", "cv11";
     }
+    /* one visible focus indicator for everything that does not bring its own ring */
+    :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+    }
+    ::selection {
+        background-color: color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+        }
+    }
+}
+
+@layer components {
+    /* keyboard hint */
+    .kbd {
+        @apply bg-muted text-muted-foreground inline-flex h-5 min-w-5 items-center justify-center rounded border px-1 font-mono text-[10px] leading-none font-medium;
+    }
+
+    /* small uppercase section label */
+    .eyebrow {
+        @apply text-muted-foreground text-[11px] font-medium tracking-[0.08em] uppercase;
+    }
+
+    /* raised surface used for every panel of the new shell */
+    .panel {
+        @apply bg-card rounded-xl border;
+        box-shadow: 0 1px 0 0 hsl(var(--shadow-color) / 0.03),
+            0 8px 24px -16px hsl(var(--shadow-color) / 0.25);
+    }
+
+    /* shimmer for a submission that is still being evaluated */
+    .scanline {
+        background-image: linear-gradient(
+            90deg,
+            transparent 0%,
+            color-mix(in srgb, var(--pending) 55%, transparent) 50%,
+            transparent 100%
+        );
+        background-size: 200% 100%;
+        animation: var(--animate-scan);
+    }
+
+    /* faint dotted backdrop for hero areas */
+    .dot-grid {
+        background-image: radial-gradient(
+            color-mix(in srgb, var(--foreground) 9%, transparent) 1px,
+            transparent 1px
+        );
+        background-size: 18px 18px;
+    }
+}
+
+/*
+ * Problem statement typography ("reader"). Statements are the thing contestants read for hours,
+ * so they get book typesetting: a serif that pairs with KaTeX, a measured line length and
+ * generous leading. Font and size are user adjustable through data attributes.
+ */
+.reader {
+    --reader-size: 1.14rem;
+    font-size: var(--reader-size);
+    line-height: 1.7;
+}
+
+.reader[data-font="serif"] {
+    font-family: var(--font-serif);
+}
+
+.reader[data-size="s"] {
+    --reader-size: 1rem;
+}
+
+.reader[data-size="l"] {
+    --reader-size: 1.3rem;
+}
+
+.reader :is(h1, h2, h3, h4) {
+    font-family: var(--font-sans);
+    letter-spacing: -0.01em;
+}
+
+.reader .katex {
+    font-size: 1.05em;
 }
 
 /* CodeMirror: follow the app surface colours instead of the stock one-dark blue-grey. */

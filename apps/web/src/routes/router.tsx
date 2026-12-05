@@ -1,7 +1,7 @@
 import { createBrowserRouter, Navigate, type RouteObject, useParams } from "react-router";
 
 import { FullPageSpinner } from "@/components/common/Spinner";
-import { CenteredShell } from "@/components/layout/AppShell";
+import { CenteredShell, PageFrame } from "@/components/layout/AppShell";
 import { GuestOnly, NotTemporary, RequireAuth, RequireOrganisation } from "@/routes/guards";
 import { RootLayout } from "@/routes/RootLayout";
 
@@ -215,6 +215,14 @@ export const router = createBrowserRouter([
                                             "OrganisationSelectPage"
                                         ),
                                     },
+                                    // authorization requests from external applications
+                                    {
+                                        path: "/oauth/authorize",
+                                        lazy: page(
+                                            () => import("@/features/oauth/OAuthAuthorizePage"),
+                                            "OAuthAuthorizePage"
+                                        ),
+                                    },
                                 ],
                             },
                         ],
@@ -223,100 +231,74 @@ export const router = createBrowserRouter([
                         element: <RequireOrganisation />,
                         children: [
                             {
-                                index: true,
+                                // the contest arena: one persistent workspace, reached by
+                                // contest id or by problem id
                                 lazy: page(
-                                    () => import("@/features/dashboard/HomePage"),
-                                    "HomePage"
+                                    () => import("@/features/arena/ArenaLayout"),
+                                    "ArenaLayout"
                                 ),
+                                children: [
+                                    {
+                                        path: "contest/:contestId",
+                                        lazy: page(
+                                            () => import("@/features/arena/ArenaOverview"),
+                                            "ArenaOverview"
+                                        ),
+                                    },
+                                    {
+                                        path: "contest/:contestId/standings",
+                                        lazy: page(
+                                            () => import("@/features/arena/ArenaStandings"),
+                                            "ArenaStandings"
+                                        ),
+                                    },
+                                    {
+                                        path: "contest/:contestId/inbox",
+                                        lazy: page(
+                                            () => import("@/features/arena/ArenaInbox"),
+                                            "ArenaInbox"
+                                        ),
+                                    },
+                                    {
+                                        path: "contest/:contestId/thread/:threadId",
+                                        lazy: page(
+                                            () => import("@/features/arena/ArenaInbox"),
+                                            "ArenaInbox"
+                                        ),
+                                    },
+                                    {
+                                        path: "problem/:problemId",
+                                        lazy: page(
+                                            () => import("@/features/arena/ArenaProblem"),
+                                            "ArenaProblem"
+                                        ),
+                                    },
+                                ],
                             },
                             {
-                                path: "contest/:contestId",
-                                lazy: page(
-                                    () => import("@/features/contests/ContestPage"),
-                                    "ContestPage"
-                                ),
-                            },
-                            {
-                                path: "contest/:contestId/thread/:threadId",
-                                lazy: page(
-                                    () => import("@/features/contests/ContestThreadPage"),
-                                    "ContestThreadPage"
-                                ),
-                            },
-                            {
-                                path: "problem/:problemId",
-                                lazy: page(
-                                    () => import("@/features/problems/ProblemPage"),
-                                    "ProblemPage"
-                                ),
-                            },
-                            {
-                                path: "submission/:submissionId",
-                                lazy: page(
-                                    () => import("@/features/submissions/SubmissionPage"),
-                                    "SubmissionPage"
-                                ),
+                                element: <PageFrame />,
+                                children: [
+                                    {
+                                        index: true,
+                                        lazy: page(
+                                            () => import("@/features/dashboard/HomePage"),
+                                            "HomePage"
+                                        ),
+                                    },
+                                    {
+                                        path: "submission/:submissionId",
+                                        lazy: page(
+                                            () => import("@/features/submissions/SubmissionPage"),
+                                            "SubmissionPage"
+                                        ),
+                                    },
+                                ],
                             },
                             {
                                 element: <NotTemporary />,
                                 children: [
                                     {
-                                        path: "contests",
-                                        lazy: page(
-                                            () => import("@/features/contests/ContestsPage"),
-                                            "ContestsPage"
-                                        ),
-                                    },
-                                    {
-                                        path: "problems",
-                                        lazy: page(
-                                            () => import("@/features/problems/ProblemsPage"),
-                                            "ProblemsPage"
-                                        ),
-                                    },
-                                    {
-                                        path: "account",
-                                        lazy: page(
-                                            () => import("@/features/account/AccountPage"),
-                                            "AccountPage"
-                                        ),
-                                    },
-                                    {
-                                        path: "organisations/:organisationId",
-                                        lazy: page(
-                                            () =>
-                                                import(
-                                                    "@/features/organisations/OrganisationManagePage"
-                                                ),
-                                            "OrganisationManagePage"
-                                        ),
-                                    },
-                                    {
-                                        path: "manage/:organisationId",
-                                        element: (
-                                            <RedirectWithParams
-                                                to={(p) => `/organisations/${p.organisationId}`}
-                                            />
-                                        ),
-                                    },
-                                    {
-                                        path: "review/:finalSubmissionId",
-                                        lazy: page(
-                                            () =>
-                                                import(
-                                                    "@/features/management/results/FinalSubmissionReviewPage"
-                                                ),
-                                            "FinalSubmissionReviewPage"
-                                        ),
-                                    },
-                                    {
-                                        path: "management",
-                                        lazy: page(
-                                            () => import("@/features/management/ManagementPage"),
-                                            "ManagementPage"
-                                        ),
-                                    },
-                                    {
+                                        // organiser workspace: full bleed, the layout frames its own pages
                                         path: "management/:contestId",
                                         lazy: page(
                                             () =>
@@ -328,12 +310,80 @@ export const router = createBrowserRouter([
                                         children: managementRoutes,
                                     },
                                     {
-                                        path: "admin",
-                                        lazy: page(
-                                            () => import("@/features/admin/AdminLayout"),
-                                            "AdminLayout"
-                                        ),
-                                        children: adminRoutes,
+                                        element: <PageFrame />,
+                                        children: [
+                                            {
+                                                path: "contests",
+                                                lazy: page(
+                                                    () =>
+                                                        import("@/features/contests/ContestsPage"),
+                                                    "ContestsPage"
+                                                ),
+                                            },
+                                            {
+                                                path: "problems",
+                                                lazy: page(
+                                                    () =>
+                                                        import("@/features/problems/ProblemsPage"),
+                                                    "ProblemsPage"
+                                                ),
+                                            },
+                                            {
+                                                path: "account",
+                                                lazy: page(
+                                                    () => import("@/features/account/AccountPage"),
+                                                    "AccountPage"
+                                                ),
+                                            },
+                                            {
+                                                path: "organisations/:organisationId",
+                                                lazy: page(
+                                                    () =>
+                                                        import(
+                                                            "@/features/organisations/OrganisationManagePage"
+                                                        ),
+                                                    "OrganisationManagePage"
+                                                ),
+                                            },
+                                            {
+                                                path: "manage/:organisationId",
+                                                element: (
+                                                    <RedirectWithParams
+                                                        to={(p) =>
+                                                            `/organisations/${p.organisationId}`
+                                                        }
+                                                    />
+                                                ),
+                                            },
+                                            {
+                                                path: "review/:finalSubmissionId",
+                                                lazy: page(
+                                                    () =>
+                                                        import(
+                                                            "@/features/management/results/FinalSubmissionReviewPage"
+                                                        ),
+                                                    "FinalSubmissionReviewPage"
+                                                ),
+                                            },
+                                            {
+                                                path: "management",
+                                                lazy: page(
+                                                    () =>
+                                                        import(
+                                                            "@/features/management/ManagementPage"
+                                                        ),
+                                                    "ManagementPage"
+                                                ),
+                                            },
+                                            {
+                                                path: "admin",
+                                                lazy: page(
+                                                    () => import("@/features/admin/AdminLayout"),
+                                                    "AdminLayout"
+                                                ),
+                                                children: adminRoutes,
+                                            },
+                                        ],
                                     },
                                 ],
                             },

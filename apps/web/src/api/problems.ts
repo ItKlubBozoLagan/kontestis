@@ -255,12 +255,20 @@ export const useUpdateTestcase = (problemId: Id, clusterId: Id) => {
 };
 
 export const useDeleteTestcase = (problemId: Id, clusterId: Id) => {
+    const queryClient = useQueryClient();
     const invalidate = useInvalidateProblems();
 
     return useMutation({
         mutationFn: (testcaseId: Id) =>
             api.delete(`/problem/${problemId}/cluster/${clusterId}/testcase/${testcaseId}`),
-        onSuccess: () => invalidate(["problems", key(problemId), "clusters"]),
+        onSuccess: (_data, testcaseId) => {
+            // the open testcase page must not refetch what was just deleted (a 404) before it leaves
+            queryClient.removeQueries({
+                queryKey: problemQueries.testcase(problemId, clusterId, testcaseId).queryKey,
+            });
+
+            return invalidate(["problems", key(problemId), "clusters"]);
+        },
     });
 };
 

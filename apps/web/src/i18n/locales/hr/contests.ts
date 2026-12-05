@@ -4,24 +4,13 @@ import type { contests as en } from "../en/contests";
 export const contests: Translation<typeof en> = {
     page: {
         title: "Natjecanja",
-        description: "Sva natjecanja koja vidiš u ovoj organizaciji.",
-        exams: "Ispiti",
-        official: "Službena natjecanja",
-        unofficial: "Neslužbena natjecanja",
         search: "Pretraži natjecanja…",
-        empty: "Još nema natjecanja.",
     },
     table: {
-        name: "Naziv",
-        startTime: "Početak",
-        status: "Stanje",
-        duration: "Trajanje",
-        partaking: "Sudjelovanje",
         register: "Registriraj se",
         registered: "Registriran",
         official: "Službeno",
         exam: "Ispit",
-        eduOnly: "AAI@EduHr",
         private: "Privatno",
     },
     register: {
@@ -35,17 +24,10 @@ export const contests: Translation<typeof en> = {
     },
     view: {
         manage: "Upravljaj",
-        starts: "Početak",
-        ends: "Kraj",
-        duration: "Trajanje",
         exam: "Ispit",
         official: "Službeno",
         problems: "Zadaci",
         examProblems: "Zadaci ispita",
-        problem: "Zadatak",
-        examProblem: "Zadatak ispita",
-        score: "Bodovi",
-        tags: "Oznake",
         totalScore: "Tvoji bodovi",
         notStarted: "Zadaci će biti vidljivi kada natjecanje počne.",
         noProblems: "Ovo natjecanje još nema zadataka.",
@@ -62,15 +44,10 @@ export const contests: Translation<typeof en> = {
         empty: "Iznenađujuće, bodovna lista je prazna.",
         showAll: "Prikaži organizatore",
         rank: "#",
-        examScores: "Bodovi ispita",
     },
     announcements: {
         title: "Obavijesti",
         empty: "Nema obavijesti za sada.",
-        more: "Pročitaj više",
-        less: "Prikaži manje",
-        showAll: "Prikaži svih {{count}}",
-        showFewer: "Prikaži manje",
     },
     clock: {
         upcoming: "Počinje za",
@@ -83,22 +60,8 @@ export const contests: Translation<typeof en> = {
     },
     exam: {
         notStarted: "Zadaci će biti vidljivi kada ispit počne.",
-        finalChosen: "Konačno rješenje odabrano",
         noFinal: "Nema konačnog rješenja",
         finalPoints: "{{score}} / {{max}} bodova",
-        maxPoints: "najviše {{max}} bodova",
-        finalsChosen: "Odabrana konačna rješenja",
-        finalScore: "Bodovi (konačna)",
-        missingFinals: "Zadaci bez konačnog rješenja: {{count}}",
-        howItWorks:
-            "Ocjenjuje se samo konačno rješenje svakog zadatka. Odaberi ga na stranici zadatka nakon što se evaluira.",
-        howItWorksOver: "Ocjenjuje se samo konačno rješenje svakog zadatka.",
-    },
-    standing: {
-        score: "Tvoji bodovi",
-        solved: "Riješeno",
-        place: "Mjesto",
-        of: "od {{count}}",
     },
     questions: {
         title: "Pitanja",
@@ -108,15 +71,11 @@ export const contests: Translation<typeof en> = {
         answered: "Odgovoreno",
         empty: "Još nema pitanja.",
         onlyRunning: "Pitanja se mogu postavljati dok natjecanje traje.",
-        onlyRegistered: "Registriraj se za natjecanje kako bi postavljao pitanja.",
-        created: "Pitanje poslano",
     },
     thread: {
-        back: "Natrag na {{name}}",
         notFound: "Ovo pitanje ne postoji ili ga ne možeš vidjeti.",
     },
     temporary: {
         title: "Tvoja natjecanja",
-        description: "Natjecanja kojima tvoj račun ima pristup.",
     },
 };

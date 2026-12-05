@@ -1,57 +1,54 @@
-import type { ExamFinalSubmission } from "@kontestis/models";
 import { CheckCircle2, CircleDashed } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Badge } from "@/components/ui/badge";
+import type { ReviewState } from "@/features/management/results/model";
+import { cn } from "@/lib/utils";
 
-export type ReviewState = "reviewed" | "pending" | "none";
+export { type ReviewState, reviewState } from "@/features/management/results/model";
 
-export const reviewState = (submissions: Pick<ExamFinalSubmission, "reviewed">[]): ReviewState =>
-    submissions.length === 0
-        ? "none"
-        : submissions.every((it) => it.reviewed)
-        ? "reviewed"
-        : "pending";
+const chip = "flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs";
 
 /**
- * Review progress of one participant (or one task). With `total` the pending badge says how many
+ * Review progress of one participant (or one task). With `total` the pending chip says how many
  * of the final submissions are already reviewed, so staff see what is left at a glance.
  */
 export const ReviewStatus = ({
     state,
     reviewed,
     total,
+    className,
 }: {
     state: ReviewState;
     reviewed?: number;
     total?: number;
+    className?: string;
 }) => {
     const { t } = useTranslation();
 
     if (state === "none")
         return (
-            <span className="text-muted-foreground font-sans text-sm">
+            <span className={cn("text-muted-foreground text-xs", className)}>
                 {t("management.results.noSubmissions")}
             </span>
         );
 
     return state === "reviewed" ? (
-        <Badge
-            variant="outline"
-            className="gap-1 border-green-300 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-200"
-        >
-            <CheckCircle2 className="size-3" />
+        <span className={cn(chip, "border-ok/40 bg-ok/12 text-ok font-medium", className)}>
+            <CheckCircle2 className="size-3.5" />
             {t("management.results.reviewed")}
-        </Badge>
+        </span>
     ) : (
-        <Badge
-            variant="outline"
-            className="gap-1 border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+        <span
+            className={cn(
+                chip,
+                "border-partial/40 bg-partial/12 text-partial font-medium",
+                className
+            )}
         >
-            <CircleDashed className="size-3" />
+            <CircleDashed className="size-3.5" />
             {total !== undefined && total > 1
                 ? t("management.results.partlyReviewed", { reviewed: reviewed ?? 0, total })
                 : t("management.results.notReviewed")}
-        </Badge>
+        </span>
     );
 };

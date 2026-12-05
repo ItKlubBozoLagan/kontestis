@@ -1,0 +1,83 @@
+import type { Translation } from "../../types";
+import type { archive as enArchive, home as enHome, season as enSeason } from "../en/home";
+
+export const home: Translation<typeof enHome> = {
+    greeting: {
+        night: "Još si budan, {{name}}?",
+        morning: "Dobro jutro, {{name}}",
+        afternoon: "Dobar dan, {{name}}",
+        evening: "Dobra večer, {{name}}",
+    },
+    focus: {
+        live: "Upravo traje",
+        next: "Sljedeće na redu",
+        enter: "Uđi u arenu",
+        workspace: "Otvori radni prostor",
+        score: "tvoji bodovi: {{points}}",
+        briefing: "Otvori pregled",
+        quiet: "Ništa na rasporedu",
+        quietTitle: "Dobar dan za vježbu",
+        quietHint:
+            "Trenutno nema natjecanja u tijeku ni nadolazećih. Nastavi gdje si stao, pregledaj arhivu ili se pridruži natjecanju kodom.",
+        resume: "Nastavi {{title}}",
+        archive: "Arhiva zadataka",
+    },
+    also: "Još na kalendaru",
+    recent: "Nedavna natjecanja",
+    stats: {
+        rating: "Rejting",
+        toNext: "{{points}} do ranga {{rank}}",
+        topRank: "Dosegnut najviši rang",
+        solved: "Riješeno",
+        problems: "zadataka u ovoj organizaciji",
+        accuracy: "Prihvaćeno",
+        submissions_one: "od {{count}} predaje",
+        submissions_few: "od {{count}} predaje",
+        submissions_other: "od {{count}} predaja",
+    },
+    practice: {
+        title: "Nastavi gdje si stao",
+    },
+};
+
+export const season: Translation<typeof enSeason> = {
+    summary_one: "{{count}} natjecanje u ovoj organizaciji",
+    summary_few: "{{count}} natjecanja u ovoj organizaciji",
+    summary_other: "{{count}} natjecanja u ovoj organizaciji",
+    points: "bod.",
+    organiser: "Organizator",
+    live: "Upravo traje",
+    upcoming: "Nadolazeća",
+    empty: "Nema natjecanja koja odgovaraju.",
+    filters: {
+        all: "Sva",
+        mine: "Prijavljena",
+        official: "Službena",
+        exams: "Ispiti",
+    },
+};
+
+export const archive: Translation<typeof enArchive> = {
+    search: "Traži zadatke ili natjecanja…",
+    progress_one: "riješeno · {{count}} u tijeku",
+    progress_few: "riješeno · {{count}} u tijeku",
+    progress_other: "riješeno · {{count}} u tijeku",
+    count_one: "{{count}} zadatak",
+    count_few: "{{count}} zadatka",
+    count_other: "{{count}} zadataka",
+    reset: "Poništi",
+    empty: "Nijedan zadatak ne odgovara ovim filtrima.",
+    status: {
+        all: "Svi",
+        todo: "Za riješiti",
+        started: "U tijeku",
+        solved: "Riješeni",
+    },
+    difficulty: {
+        label: "Težina",
+        any: "Bilo koja težina",
+        easy: "Lagani (ispod 1300)",
+        medium: "Srednji (1300–1700)",
+        hard: "Teški (1800+)",
+    },
+};

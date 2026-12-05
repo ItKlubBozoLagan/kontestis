@@ -15,16 +15,22 @@ export const LanguageSelect = ({
     onChange,
     languages = TOOLING_LANGUAGES,
     id,
+    disabled,
 }: {
     value: EvaluationLanguage | undefined;
     onChange: (language: EvaluationLanguage) => void;
     languages?: EvaluationLanguage[];
     id?: string;
+    disabled?: boolean;
 }) => {
     const { t } = useTranslation();
 
     return (
-        <Select value={value} onValueChange={(next) => onChange(next as EvaluationLanguage)}>
+        <Select
+            value={value}
+            onValueChange={(next) => onChange(next as EvaluationLanguage)}
+            disabled={disabled}
+        >
             <SelectTrigger id={id} className="w-full sm:w-56">
                 <SelectValue />
             </SelectTrigger>

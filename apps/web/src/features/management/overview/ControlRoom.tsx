@@ -1,110 +1,87 @@
-import type { Contest } from "@kontestis/models";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { Activity, MessageSquare, Trophy, Users } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { type Contest, ContestMemberPermissions } from "@kontestis/models";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import { contestQueries } from "@/api/contests";
-import { problemQueries } from "@/api/problems";
-import { Section } from "@/components/common/Section";
-import { StatCard } from "@/components/common/StatCard";
-import { ContestClock } from "@/components/contest/ContestClock";
 import { AnnouncementComposer } from "@/features/management/overview/AnnouncementComposer";
-import { CollapsiblePanel, ContestSettings } from "@/features/management/overview/ContestSettings";
+import { FoldedSettings } from "@/features/management/overview/ContestSettings";
+import { Leaders } from "@/features/management/overview/Leaders";
+import { ProblemPulse } from "@/features/management/overview/ProblemPulse";
 import { QuestionQueue } from "@/features/management/overview/QuestionQueue";
-import { CollapsedReadiness } from "@/features/management/overview/ReadinessChecklist";
+import { ReadinessAlert } from "@/features/management/overview/ReadinessChecklist";
+import { StandingsBoard } from "@/features/management/overview/StandingsBoard";
+import { tallyProblems } from "@/features/management/overview/stats";
 import { SubmissionFeed } from "@/features/management/overview/SubmissionFeed";
 import { useContestSubmissions } from "@/features/management/overview/useContestSubmissions";
-import { needsReply } from "@/features/management/shared/questions";
-import { StandingsTable } from "@/features/management/shared/StandingsTable";
-import { cn } from "@/lib/utils";
+import { useOverviewData } from "@/features/management/overview/useOverviewData";
+import { Vitals } from "@/features/management/overview/Vitals";
+import { useContestAccess } from "@/hooks/useContestAccess";
 
-const KeyNumbers = ({
-    participants,
-    submissions,
-    waiting,
-}: {
-    participants: number;
-    submissions: number | undefined;
-    waiting: number | undefined;
-}) => {
-    const { t } = useTranslation();
-
-    return (
-        <div className="grid grid-cols-3 gap-3">
-            <StatCard
-                label={t("management.overview.participants")}
-                icon={Users}
-                value={participants}
-            />
-            <StatCard
-                label={t("management.overview.control.submissions")}
-                icon={Activity}
-                value={submissions ?? "–"}
-            />
-            <StatCard
-                label={t("management.overview.control.unanswered")}
-                icon={MessageSquare}
-                value={waiting ?? "–"}
-                className={cn(
-                    waiting &&
-                        "border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
-                )}
-            />
-        </div>
-    );
-};
+const QUESTIONS_INTERVAL = 15_000;
 
 /**
- * Running contest: everything an organiser watches during the contest on one screen. On large
- * screens the queue and feed sit left and the clock, composer and numbers right; on small
- * screens the columns dissolve (`contents`) and `order` puts the queue right after the clock.
+ * A running contest on one screen, built to be left open on a second monitor or a projector:
+ * the vital signs on top, then three columns — what needs the jury (questions to answer, the
+ * announcement box), what the judge is seeing (the submission feed) and how the field is doing
+ * (every problem's pulse, the leaders). Everything refreshes by itself; nothing here needs a
+ * click to stay current. The full standings and the rarely needed settings follow below.
  */
 export const ControlRoom = ({ contest }: { contest: Contest }) => {
-    const { t } = useTranslation();
-    const { data: members } = useSuspenseQuery(contestQueries.leaderboard(contest.id));
-    const { data: problems } = useSuspenseQuery(problemQueries.byContest(contest.id));
-    const { data: threads } = useQuery(contestQueries.questions(contest.id));
+    const { members, problems, rows, maxScore } = useOverviewData(contest, true);
+    const { can } = useContestAccess(contest);
+    const canViewQuestions = can(ContestMemberPermissions.VIEW_QUESTIONS);
+    const { data: threads } = useQuery({
+        ...contestQueries.questions(contest.id),
+        enabled: canViewQuestions,
+        refetchInterval: QUESTIONS_INTERVAL,
+    });
     const submissions = useContestSubmissions(problems, true);
 
-    const waiting = threads?.filter(needsReply).length;
+    const tallies = useMemo(
+        () => tallyProblems(problems, members, submissions.all),
+        [problems, members, submissions.all]
+    );
 
     return (
-        <div className="flex flex-col gap-6">
-            <CollapsedReadiness contest={contest} />
-            <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-6">
-                <div className="contents lg:flex lg:flex-col lg:gap-6">
-                    <QuestionQueue contestId={contest.id} threads={threads} className="order-2" />
-                    <SubmissionFeed
-                        submissions={submissions.recent}
-                        isPending={submissions.isPending}
-                        className="order-5"
-                    />
+        <div className="animate-rise flex flex-col gap-4 lg:gap-5">
+            <ReadinessAlert contest={contest} />
+            <Vitals
+                contest={contest}
+                members={members}
+                submissions={submissions.all}
+                pending={submissions.isPending}
+                threads={threads}
+                canViewQuestions={canViewQuestions}
+            />
+            <div className="grid gap-4 lg:grid-cols-2 lg:gap-5 xl:grid-cols-3">
+                <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+                    {canViewQuestions && <QuestionQueue contestId={contest.id} threads={threads} />}
+                    <AnnouncementComposer contestId={contest.id} />
                 </div>
-                <div className="contents lg:flex lg:flex-col lg:gap-4">
-                    <ContestClock contest={contest} className="order-1" />
-                    <AnnouncementComposer contestId={contest.id} className="order-3" />
-                    <div className="order-4">
-                        <KeyNumbers
-                            participants={members.length}
-                            submissions={submissions.isPending ? undefined : submissions.total}
-                            waiting={waiting}
-                        />
-                    </div>
+                {/* below the other two until there is room for a third column */}
+                <SubmissionFeed
+                    submissions={submissions.all}
+                    pending={submissions.isPending}
+                    className="order-last min-w-0 lg:col-span-2 xl:order-none xl:col-span-1 xl:min-h-[30rem]"
+                />
+                <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+                    <ProblemPulse
+                        contestId={contest.id}
+                        tallies={tallies}
+                        participants={members.length}
+                        pending={submissions.isPending}
+                        exam={contest.exam}
+                    />
+                    <Leaders rows={rows} problems={problems} maxScore={maxScore} />
                 </div>
             </div>
-            <Section
-                title={t("management.overview.standings")}
-                icon={Trophy}
-                contentClassName="p-0 sm:p-4"
-            >
-                <StandingsTable members={members} problems={problems} />
-            </Section>
-            <CollapsiblePanel
-                title={t("management.overview.control.settings")}
-                hint={t("management.overview.control.settingsHint")}
-            >
-                <ContestSettings contest={contest} />
-            </CollapsiblePanel>
+            <StandingsBoard
+                contestId={contest.id}
+                rows={rows}
+                tallies={tallies}
+                maxScore={maxScore}
+            />
+            <FoldedSettings contest={contest} />
         </div>
     );
 };

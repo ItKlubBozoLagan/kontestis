@@ -1,17 +1,15 @@
 import type { ProblemSummary } from "@kontestis/models";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createColumnHelper } from "@tanstack/react-table";
-import { CheckCircle2, CircleDashed, Layers, Trophy } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Check, ChevronRight, Search, X } from "lucide-react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import { problemQueries } from "@/api/problems";
-import { ScoreBadge } from "@/components/badges/ScoreBadge";
 import { TagBadge } from "@/components/badges/TagBadge";
-import { DataTable } from "@/components/common/DataTable";
-import { PageHeader } from "@/components/common/PageHeader";
-import { StatCard } from "@/components/common/StatCard";
+import { Ring } from "@/components/common/Ring";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
     Select,
     SelectContent,
@@ -20,195 +18,333 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { formatDateTime } from "@/lib/format";
+import { problemStatus, scoreRatio, statusText, statusVar } from "@/features/arena/model";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
-type Status = "all" | "solved" | "unsolved" | "unattempted";
+type Status = "all" | "todo" | "started" | "solved";
+type Difficulty = "any" | "easy" | "medium" | "hard";
 
 const isSolved = (problem: ProblemSummary) =>
     problem.best_score !== null && problem.score > 0 && problem.best_score >= problem.score;
 
-const column = createColumnHelper<ProblemSummary>();
+/** `*1400` style tags carry the problem's rating. */
+const ratingOf = (problem: ProblemSummary) => {
+    const tag = problem.tags.find((it) => /^\*\d+$/.test(it));
 
+    return tag ? Number(tag.slice(1)) : undefined;
+};
+
+const inDifficulty = (rating: number | undefined, difficulty: Difficulty) => {
+    if (difficulty === "any") return true;
+
+    if (rating === undefined) return false;
+
+    if (difficulty === "easy") return rating < 1300;
+
+    if (difficulty === "medium") return rating >= 1300 && rating < 1800;
+
+    return rating >= 1800;
+};
+
+const matchesStatus = (problem: ProblemSummary, status: Status) => {
+    switch (status) {
+        case "solved":
+            return isSolved(problem);
+        case "started":
+            return problem.attempts > 0 && !isSolved(problem);
+        case "todo":
+            return problem.attempts === 0;
+        default:
+            return true;
+    }
+};
+
+type Group = { id: string; name: string; date: Date; problems: ProblemSummary[] };
+
+/**
+ * The problem archive, organised the way people remember problems: by the contest they came
+ * from. Search, status, difficulty and topic filters narrow it down; each row shows how far the
+ * viewer got.
+ */
 export const ProblemsPage = () => {
     const { t } = useTranslation();
     const { data: problems } = useSuspenseQuery(problemQueries.summaries());
     const [status, setStatus] = useState<Status>("all");
-    const [tag, setTag] = useState<string>("any");
+    const [difficulty, setDifficulty] = useState<Difficulty>("any");
+    const [topic, setTopic] = useState<string | null>(null);
+    const [search, setSearch] = useState("");
+    const query = useDeferredValue(search).trim().toLowerCase();
 
-    const tags = useMemo(
-        () => [...new Set(problems.flatMap((problem) => problem.tags))].sort(),
-        [problems]
-    );
+    usePageTitle(t("problems.page.title"));
 
-    const filtered = useMemo(
-        () =>
-            problems.filter((problem) => {
-                if (tag !== "any" && !problem.tags.includes(tag)) return false;
+    const topics = useMemo(() => {
+        const counts = new Map<string, number>();
 
-                switch (status) {
-                    case "solved":
-                        return isSolved(problem);
-                    case "unsolved":
-                        return problem.attempts > 0 && !isSolved(problem);
-                    case "unattempted":
-                        return problem.attempts === 0;
-                    default:
-                        return true;
-                }
-            }),
-        [problems, status, tag]
-    );
+        for (const problem of problems)
+            for (const tag of problem.tags)
+                if (!tag.startsWith("*")) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+
+        return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
+    }, [problems]);
 
     const stats = useMemo(
         () => ({
             solved: problems.filter(isSolved).length,
-            attempted: problems.filter((problem) => problem.attempts > 0).length,
-            points: problems.reduce((sum, problem) => sum + (problem.best_score ?? 0), 0),
-            maxPoints: problems.reduce((sum, problem) => sum + problem.score, 0),
+            started: problems.filter((problem) => problem.attempts > 0 && !isSolved(problem))
+                .length,
         }),
         [problems]
     );
 
-    const columns = useMemo(
-        () => [
-            column.accessor("title", {
-                header: t("problems.table.name"),
-                cell: (info) => (
-                    <Link
-                        to={`/problem/${info.row.original.id}`}
-                        className="hover:text-primary flex items-center gap-2 font-medium"
-                    >
-                        {isSolved(info.row.original) ? (
-                            <CheckCircle2 className="size-4 shrink-0 text-green-600" />
-                        ) : (
-                            <CircleDashed className="text-muted-foreground size-4 shrink-0" />
-                        )}
-                        {info.getValue()}
-                    </Link>
-                ),
-            }),
-            column.accessor("contest_name", {
-                header: t("problems.table.contest"),
-                cell: (info) => (
-                    <Link
-                        to={`/contest/${info.row.original.contest_id}`}
-                        className="text-muted-foreground hover:text-primary"
-                    >
-                        {info.getValue()}
-                    </Link>
-                ),
-            }),
-            column.accessor((row) => row.contest_start_time.getTime(), {
-                id: "added",
-                header: t("problems.table.added"),
-                cell: (info) => formatDateTime(info.row.original.contest_start_time),
-                enableGlobalFilter: false,
-            }),
-            column.accessor((row) => (row.score > 0 ? (row.best_score ?? -1) / row.score : -1), {
-                id: "score",
-                header: t("problems.table.score"),
-                cell: (info) => (
-                    <ScoreBadge
-                        score={info.row.original.best_score}
-                        max={info.row.original.score}
-                        dimWhenUnattempted
-                    />
-                ),
-                enableGlobalFilter: false,
-            }),
-            column.accessor("attempts", {
-                header: t("problems.table.attempts"),
-                meta: { className: "text-right w-0" },
-                enableGlobalFilter: false,
-            }),
-            column.accessor((row) => row.tags.join(" "), {
-                id: "tags",
-                header: t("problems.table.tags"),
-                enableSorting: false,
-                cell: (info) =>
-                    info.row.original.tags.length === 0 ? (
-                        <span className="text-muted-foreground font-sans text-xs">
-                            {t("problems.table.noTags")}
-                        </span>
-                    ) : (
-                        <div className="flex max-w-56 flex-wrap gap-1">
-                            {info.row.original.tags.map((it) => (
-                                <TagBadge key={it} tag={it} />
-                            ))}
-                        </div>
-                    ),
-            }),
-        ],
-        [t]
-    );
+    const { groups, count } = useMemo(() => {
+        const filtered = problems.filter(
+            (problem) =>
+                matchesStatus(problem, status) &&
+                inDifficulty(ratingOf(problem), difficulty) &&
+                (!topic || problem.tags.includes(topic)) &&
+                (!query ||
+                    problem.title.toLowerCase().includes(query) ||
+                    problem.contest_name.toLowerCase().includes(query))
+        );
+        const byContest = new Map<string, Group>();
+
+        for (const problem of filtered) {
+            const id = problem.contest_id.toString();
+
+            if (!byContest.has(id))
+                byContest.set(id, {
+                    id,
+                    name: problem.contest_name,
+                    date: problem.contest_start_time,
+                    problems: [],
+                });
+
+            byContest.get(id)!.problems.push(problem);
+        }
+
+        const groups = [...byContest.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
+
+        for (const group of groups)
+            group.problems.sort((a, b) => a.score - b.score || a.title.localeCompare(b.title));
+
+        return { groups, count: filtered.length };
+    }, [problems, status, difficulty, topic, query]);
+
+    const filtering = status !== "all" || difficulty !== "any" || topic !== null || query !== "";
 
     return (
-        <>
-            <PageHeader
-                title={t("problems.page.title")}
-                description={t("problems.page.description")}
-            />
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <StatCard label={t("problems.stats.total")} value={problems.length} icon={Layers} />
-                <StatCard
-                    label={t("problems.stats.solved")}
-                    value={stats.solved}
-                    icon={CheckCircle2}
-                />
-                <StatCard
-                    label={t("problems.stats.attempted")}
-                    value={stats.attempted}
-                    icon={CircleDashed}
-                />
-                <StatCard
-                    label={t("problems.stats.points")}
-                    value={stats.points}
-                    hint={`/ ${stats.maxPoints}`}
-                    icon={Trophy}
-                />
-            </div>
-            <DataTable
-                columns={columns}
-                data={filtered}
-                searchable
-                pageSize={50}
-                getRowId={(row) => row.id.toString()}
-                rowHref={(row) => `/problem/${row.id}`}
-                toolbar={
-                    <>
-                        <ToggleGroup
-                            type="single"
-                            variant="outline"
+        <div className="mx-auto flex w-full max-w-[920px] flex-col gap-6">
+            <header className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-col gap-1">
+                    <h1 className="text-3xl font-semibold tracking-tight">
+                        {t("problems.page.title")}
+                    </h1>
+                    <p className="text-muted-foreground text-sm">
+                        {t("problems.page.description")}
+                    </p>
+                </div>
+                <div className="flex items-center gap-3">
+                    <Ring
+                        ratio={problems.length > 0 ? stats.solved / problems.length : 0}
+                        size={48}
+                        stroke={5}
+                        color="var(--ok)"
+                    />
+                    <div className="flex flex-col">
+                        <span className="font-mono text-xl leading-tight font-semibold tabular-nums">
+                            {stats.solved}
+                            <span className="text-muted-foreground text-sm font-normal">
+                                {" / "}
+                                {problems.length}
+                            </span>
+                        </span>
+                        <span className="text-muted-foreground text-xs">
+                            {t("archive.progress", { count: stats.started })}
+                        </span>
+                    </div>
+                </div>
+            </header>
+
+            <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative w-full sm:w-64">
+                        <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                        <Input
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder={t("archive.search")}
+                            aria-label={t("archive.search")}
+                            className="bg-card h-8 pl-8"
+                        />
+                    </div>
+                    <ToggleGroup
+                        type="single"
+                        variant="outline"
+                        size="sm"
+                        value={status}
+                        onValueChange={(value) => value && setStatus(value as Status)}
+                    >
+                        {(["all", "todo", "started", "solved"] as const).map((value) => (
+                            <ToggleGroupItem key={value} value={value} className="px-3">
+                                {t(`archive.status.${value}`)}
+                            </ToggleGroupItem>
+                        ))}
+                    </ToggleGroup>
+                    <Select
+                        value={difficulty}
+                        onValueChange={(value) => setDifficulty(value as Difficulty)}
+                    >
+                        <SelectTrigger
                             size="sm"
-                            value={status}
-                            onValueChange={(value) => value && setStatus(value as Status)}
+                            className="bg-card"
+                            aria-label={t("archive.difficulty.label")}
                         >
-                            {(["all", "solved", "unsolved", "unattempted"] as const).map((it) => (
-                                <ToggleGroupItem key={it} value={it} className="px-3">
-                                    {t(`problems.filters.${it}`)}
-                                </ToggleGroupItem>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {(["any", "easy", "medium", "hard"] as const).map((value) => (
+                                <SelectItem key={value} value={value}>
+                                    {t(`archive.difficulty.${value}`)}
+                                </SelectItem>
                             ))}
-                        </ToggleGroup>
-                        {tags.length > 0 && (
-                            <Select value={tag} onValueChange={setTag}>
-                                <SelectTrigger size="sm" className="w-40">
-                                    <SelectValue placeholder={t("problems.filters.tag")} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="any">
-                                        {t("problems.filters.anyTag")}
-                                    </SelectItem>
-                                    {tags.map((it) => (
-                                        <SelectItem key={it} value={it}>
-                                            {it}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        )}
-                    </>
-                }
-            />
-        </>
+                        </SelectContent>
+                    </Select>
+                    {filtering && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-muted-foreground h-8"
+                            onClick={() => {
+                                setStatus("all");
+                                setDifficulty("any");
+                                setTopic(null);
+                                setSearch("");
+                            }}
+                        >
+                            <X />
+                            {t("archive.reset")}
+                        </Button>
+                    )}
+                    <span className="text-muted-foreground ml-auto text-xs tabular-nums">
+                        {t("archive.count", { count })}
+                    </span>
+                </div>
+                {topics.length > 0 && (
+                    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                        {topics.map((tag) => (
+                            <button
+                                key={tag}
+                                type="button"
+                                aria-pressed={topic === tag}
+                                onClick={() => setTopic(topic === tag ? null : tag)}
+                                className={cn(
+                                    "focus-visible:ring-ring h-7 shrink-0 rounded-full border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2",
+                                    topic === tag
+                                        ? "border-primary bg-primary text-primary-foreground"
+                                        : "bg-card text-muted-foreground hover:text-foreground hover:border-input"
+                                )}
+                            >
+                                {tag}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {groups.length === 0 && (
+                <p className="text-muted-foreground rounded-xl border border-dashed px-6 py-14 text-center">
+                    {t("archive.empty")}
+                </p>
+            )}
+
+            {groups.map((group) => {
+                const solved = group.problems.filter(isSolved).length;
+
+                return (
+                    <section key={group.id} className="flex flex-col gap-2">
+                        <div className="flex items-baseline justify-between gap-3 px-1">
+                            <h2 className="flex min-w-0 items-baseline gap-2.5">
+                                <Link
+                                    to={`/contest/${group.id}`}
+                                    className="truncate text-[15px] font-semibold hover:underline"
+                                >
+                                    {group.name}
+                                </Link>
+                                <span className="text-muted-foreground shrink-0 font-mono text-xs">
+                                    {formatDate(group.date)}
+                                </span>
+                            </h2>
+                            <span
+                                className={cn(
+                                    "shrink-0 font-mono text-xs tabular-nums",
+                                    solved === group.problems.length
+                                        ? "text-ok"
+                                        : "text-muted-foreground"
+                                )}
+                            >
+                                {solved}/{group.problems.length}
+                            </span>
+                        </div>
+                        <ol className="panel divide-y overflow-hidden">
+                            {group.problems.map((problem) => {
+                                const problemState = problemStatus(
+                                    problem.best_score ?? undefined,
+                                    problem.score
+                                );
+
+                                return (
+                                    <li key={problem.id.toString()}>
+                                        <Link
+                                            to={`/problem/${problem.id}`}
+                                            className="hover:bg-muted/50 focus-visible:ring-ring group flex items-center gap-3 px-4 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                                        >
+                                            {problemState === "full" ? (
+                                                <span className="bg-ok/15 text-ok flex size-6 shrink-0 items-center justify-center rounded-full">
+                                                    <Check className="size-3.5" />
+                                                </span>
+                                            ) : (
+                                                <Ring
+                                                    ratio={scoreRatio(
+                                                        problem.best_score,
+                                                        problem.score
+                                                    )}
+                                                    size={24}
+                                                    stroke={3}
+                                                    color={statusVar[problemState]}
+                                                />
+                                            )}
+                                            <span className="min-w-0 flex-1 truncate font-medium">
+                                                {problem.title}
+                                            </span>
+                                            <span className="hidden shrink-0 flex-wrap justify-end gap-1 md:flex">
+                                                {[...problem.tags].sort().map((tag) => (
+                                                    <TagBadge key={tag} tag={tag} />
+                                                ))}
+                                            </span>
+                                            <span className="w-20 shrink-0 text-right font-mono text-sm tabular-nums">
+                                                <span
+                                                    className={cn(
+                                                        "font-semibold",
+                                                        statusText[problemState]
+                                                    )}
+                                                >
+                                                    {problem.best_score ?? "–"}
+                                                </span>
+                                                <span className="text-muted-foreground">
+                                                    /{problem.score}
+                                                </span>
+                                            </span>
+                                            <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                                        </Link>
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    </section>
+                );
+            })}
+        </div>
     );
 };

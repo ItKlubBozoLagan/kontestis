@@ -1,24 +1,13 @@
 export const contests = {
     page: {
         title: "Contests",
-        description: "Every contest you can see in this organisation.",
-        exams: "Exams",
-        official: "Contests",
-        unofficial: "Unofficial contests",
         search: "Search contests…",
-        empty: "No contests here yet.",
     },
     table: {
-        name: "Name",
-        startTime: "Start time",
-        status: "Status",
-        duration: "Duration",
-        partaking: "Partaking",
         register: "Register",
         registered: "Registered",
         official: "Official",
         exam: "Exam",
-        eduOnly: "AAI@EduHr",
         private: "Private",
     },
     register: {
@@ -32,17 +21,10 @@ export const contests = {
     },
     view: {
         manage: "Manage",
-        starts: "Starts",
-        ends: "Ends",
-        duration: "Duration",
         exam: "Exam",
         official: "Official",
         problems: "Problems",
         examProblems: "Tasks",
-        problem: "Problem",
-        examProblem: "Task",
-        score: "Score",
-        tags: "Tags",
         totalScore: "Your score",
         notStarted: "Problems will be revealed when the contest starts.",
         noProblems: "This contest has no problems yet.",
@@ -59,15 +41,10 @@ export const contests = {
         empty: "Surprisingly empty here.",
         showAll: "Show staff",
         rank: "#",
-        examScores: "Exam scores",
     },
     announcements: {
         title: "Announcements",
         empty: "No announcements yet.",
-        more: "Read more",
-        less: "Show less",
-        showAll: "Show all {{count}}",
-        showFewer: "Show fewer",
     },
     clock: {
         upcoming: "Starts in",
@@ -80,22 +57,8 @@ export const contests = {
     },
     exam: {
         notStarted: "Tasks will be revealed when the exam starts.",
-        finalChosen: "Final chosen",
         noFinal: "No final submission",
         finalPoints: "{{score}} / {{max}} points",
-        maxPoints: "max {{max}} points",
-        finalsChosen: "Final submissions chosen",
-        finalScore: "Points (final)",
-        missingFinals: "Tasks without a final submission: {{count}}",
-        howItWorks:
-            "Only the final submission of each task is graded. Choose it on the task page after it is evaluated.",
-        howItWorksOver: "Only the final submission of each task is graded.",
-    },
-    standing: {
-        score: "Your score",
-        solved: "Solved",
-        place: "Place",
-        of: "of {{count}}",
     },
     questions: {
         title: "Questions",
@@ -105,15 +68,11 @@ export const contests = {
         answered: "Answered",
         empty: "No questions yet.",
         onlyRunning: "Questions can be asked while the contest is running.",
-        onlyRegistered: "Register for the contest to ask questions.",
-        created: "Question sent",
     },
     thread: {
-        back: "Back to {{name}}",
         notFound: "This question doesn't exist or you can't see it.",
     },
     temporary: {
         title: "Your contests",
-        description: "Contests your account has access to.",
     },
 };

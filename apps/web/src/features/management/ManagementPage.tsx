@@ -2,13 +2,13 @@ import {
     AdminPermissions,
     ContestMemberPermissions,
     type ContestWithPermissions,
+    type FullUser,
     OrganisationPermissions,
 } from "@kontestis/models";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Settings } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { hasPermission } from "permissio";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -16,10 +16,6 @@ import { toast } from "sonner";
 import { useCurrentUser } from "@/api/auth";
 import { contestQueries, useCreateContest } from "@/api/contests";
 import { useCurrentOrganisationMembership } from "@/api/organisations";
-import { DataTable } from "@/components/common/DataTable";
-import { PageHeader } from "@/components/common/PageHeader";
-import { ContestPhaseBadge } from "@/components/contest/ContestPhaseBadge";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -29,9 +25,14 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ManagedContestRow } from "@/features/management/ManagedContestRow";
 import { ContestForm } from "@/features/management/shared/ContestForm";
-import { compareContests } from "@/lib/contest";
-import { formatDateTime, formatSeconds } from "@/lib/format";
+import { useCoarseNow } from "@/hooks/useNow";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { contestEnd, contestPhase } from "@/lib/contest";
+import { formatMonthYear, monthKey } from "@/lib/format";
 import { canInOrganisation, isAdmin } from "@/lib/permissions";
 import { useOrganisationStore } from "@/stores/organisation";
 
@@ -49,7 +50,7 @@ const CreateContestDialog = () => {
             <DialogTrigger asChild>
                 <Button>
                     <Plus />
-                    {t("management.list.create")}
+                    {t("management.page.create")}
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-2xl">
@@ -83,92 +84,205 @@ const CreateContestDialog = () => {
     );
 };
 
+const canManage = (contest: ContestWithPermissions, user: FullUser) =>
+    hasPermission(contest.permissions, ContestMemberPermissions.VIEW_PRIVATE) ||
+    hasPermission(contest.permissions, ContestMemberPermissions.ADMIN) ||
+    isAdmin(user, AdminPermissions.VIEW_CONTEST);
+
+const kinds = ["official", "exams", "private"] as const;
+
+type Filter = "all" | (typeof kinds)[number];
+
+const matches = (contest: ContestWithPermissions, filter: Filter) => {
+    switch (filter) {
+        case "official":
+            return contest.official;
+        case "exams":
+            return contest.exam;
+        case "private":
+            return !contest.public;
+        default:
+            return true;
+    }
+};
+
+type Month = { key: string; date: Date; contests: ContestWithPermissions[] };
+
+/** Live (ending soonest first), upcoming (starting soonest first) and the past month by month. */
+const buildTimeline = (contests: ContestWithPermissions[], now: number) => {
+    const inPhase = (phase: ReturnType<typeof contestPhase>) =>
+        contests.filter((contest) => contestPhase(contest, now) === phase);
+    const live = inPhase("running").sort((a, b) => contestEnd(a) - contestEnd(b));
+    const upcoming = inPhase("upcoming").sort(
+        (a, b) => a.start_time.getTime() - b.start_time.getTime()
+    );
+    const months: Month[] = [];
+
+    for (const contest of inPhase("finished").sort(
+        (a, b) => b.start_time.getTime() - a.start_time.getTime()
+    )) {
+        const key = monthKey(contest.start_time);
+
+        if (months.at(-1)?.key !== key)
+            months.push({ key, date: contest.start_time, contests: [] });
+
+        months.at(-1)!.contests.push(contest);
+    }
+
+    return { live, upcoming, months };
+};
+
+const Timeline = ({ contests }: { contests: ContestWithPermissions[] }) => {
+    const { t, i18n } = useTranslation();
+    const now = useCoarseNow();
+    const { live, upcoming, months } = useMemo(() => buildTimeline(contests, now), [contests, now]);
+
+    return (
+        <>
+            {live.length > 0 && (
+                <section className="flex flex-col gap-2">
+                    <h2 className="eyebrow text-ok flex items-center gap-1.5 px-1">
+                        <span className="bg-ok animate-breathe size-1.5 rounded-full" />
+                        {t("management.page.live")}
+                    </h2>
+                    <div className="panel border-ok/40 divide-y overflow-hidden">
+                        {live.map((contest) => (
+                            <ManagedContestRow
+                                key={contest.id.toString()}
+                                contest={contest}
+                                phase="running"
+                            />
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {upcoming.length > 0 && (
+                <section className="flex flex-col gap-2">
+                    <h2 className="eyebrow px-1">{t("management.page.upcoming")}</h2>
+                    <div className="panel divide-y overflow-hidden">
+                        {upcoming.map((contest) => (
+                            <ManagedContestRow
+                                key={contest.id.toString()}
+                                contest={contest}
+                                phase="upcoming"
+                            />
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {months.map((month) => (
+                <section key={month.key} className="flex flex-col gap-2">
+                    <h2 className="eyebrow px-1">{formatMonthYear(month.date, i18n.language)}</h2>
+                    <div className="panel divide-y overflow-hidden">
+                        {month.contests.map((contest) => (
+                            <ManagedContestRow
+                                key={contest.id.toString()}
+                                contest={contest}
+                                phase="finished"
+                            />
+                        ))}
+                    </div>
+                </section>
+            ))}
+        </>
+    );
+};
+
+/**
+ * Every contest the viewer organises in this organisation, as a timeline: what is live (and what
+ * is waiting in it), what is coming and the past month by month. Each row opens the contest's
+ * workspace; creating a new contest starts here.
+ */
 export const ManagementPage = () => {
     const { t } = useTranslation();
     const user = useCurrentUser();
     const { data: contests } = useSuspenseQuery(contestQueries.all());
+    const [filter, setFilter] = useState<Filter>("all");
+    const [search, setSearch] = useState("");
+    const query = useDeferredValue(search).trim().toLowerCase();
+
+    usePageTitle(t("management.page.title"));
 
     const manageable = useMemo(
-        () =>
-            contests
-                .filter(
-                    (contest) =>
-                        hasPermission(contest.permissions, ContestMemberPermissions.VIEW_PRIVATE) ||
-                        hasPermission(contest.permissions, ContestMemberPermissions.ADMIN) ||
-                        isAdmin(user, AdminPermissions.VIEW_CONTEST)
-                )
-                .sort((a, b) => compareContests(a, b)),
+        () => contests.filter((contest) => canManage(contest, user)),
         [contests, user]
     );
-
-    const columns = useMemo<ColumnDef<ContestWithPermissions>[]>(
-        () => [
-            {
-                accessorKey: "name",
-                header: t("management.list.table.name"),
-                cell: ({ row }) => (
-                    <span className="flex items-center gap-2 font-medium">
-                        <Settings className="text-muted-foreground size-4 shrink-0" />
-                        <span className="truncate">{row.original.name}</span>
-                    </span>
-                ),
-            },
-            {
-                id: "start",
-                accessorFn: (contest) => contest.start_time.getTime(),
-                header: t("management.list.table.startTime"),
-                cell: ({ row }) => formatDateTime(row.original.start_time),
-            },
-            {
-                id: "status",
-                header: t("management.list.table.status"),
-                enableSorting: false,
-                cell: ({ row }) => <ContestPhaseBadge contest={row.original} />,
-            },
-            {
-                accessorKey: "duration_seconds",
-                header: t("management.list.table.duration"),
-                cell: ({ row }) => formatSeconds(row.original.duration_seconds),
-            },
-            {
-                id: "type",
-                header: t("management.list.table.type"),
-                enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="flex flex-wrap gap-1 font-sans">
-                        {row.original.exam && (
-                            <Badge variant="secondary">{t("management.list.badges.exam")}</Badge>
-                        )}
-                        {row.original.official && (
-                            <Badge>{t("management.list.badges.official")}</Badge>
-                        )}
-                        <Badge variant="outline">
-                            {row.original.public
-                                ? t("management.list.badges.public")
-                                : t("management.list.badges.private")}
-                        </Badge>
-                    </div>
-                ),
-            },
-        ],
-        [t]
+    // only offer the filters that would show something
+    const filters = useMemo(
+        () => kinds.filter((kind) => manageable.some((contest) => matches(contest, kind))),
+        [manageable]
+    );
+    const visible = useMemo(
+        () =>
+            manageable.filter(
+                (contest) =>
+                    matches(contest, filter) &&
+                    (!query || contest.name.toLowerCase().includes(query))
+            ),
+        [manageable, filter, query]
     );
 
     return (
-        <>
-            <PageHeader
-                title={t("management.list.title")}
-                description={t("management.list.description")}
-                actions={<CreateContestDialog />}
-            />
-            <DataTable
-                columns={columns}
-                data={manageable}
-                searchable
-                pageSize={25}
-                rowHref={(contest) => `/management/${contest.id}/overview`}
-                empty={t("management.list.empty")}
-            />
-        </>
+        <div className="mx-auto flex w-full max-w-[920px] flex-col gap-7">
+            <header className="flex flex-col gap-4">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                        <h1 className="text-3xl font-semibold tracking-tight">
+                            {t("management.page.title")}
+                        </h1>
+                        <p className="text-muted-foreground text-sm">
+                            {t("management.page.summary", { count: manageable.length })}
+                        </p>
+                    </div>
+                    <CreateContestDialog />
+                </div>
+                {manageable.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                        {filters.length > 0 && (
+                            <ToggleGroup
+                                type="single"
+                                variant="outline"
+                                size="sm"
+                                value={filter}
+                                onValueChange={(value) => value && setFilter(value as Filter)}
+                            >
+                                {(["all", ...filters] as const).map((value) => (
+                                    <ToggleGroupItem key={value} value={value} className="px-3">
+                                        {t(`management.page.filters.${value}`)}
+                                    </ToggleGroupItem>
+                                ))}
+                            </ToggleGroup>
+                        )}
+                        <div className="relative ml-auto w-full sm:w-64">
+                            <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
+                            <Input
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                placeholder={t("management.page.search")}
+                                aria-label={t("management.page.search")}
+                                className="bg-card h-8 pl-8"
+                            />
+                        </div>
+                    </div>
+                )}
+            </header>
+
+            {manageable.length === 0 ? (
+                <div className="dot-grid flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-14 text-center">
+                    <p className="text-base font-medium">{t("management.page.empty")}</p>
+                    <p className="text-muted-foreground max-w-sm text-sm">
+                        {t("management.page.emptyHint")}
+                    </p>
+                </div>
+            ) : visible.length === 0 ? (
+                <p className="text-muted-foreground rounded-xl border border-dashed px-6 py-14 text-center">
+                    {t("management.page.noMatch")}
+                </p>
+            ) : (
+                <Timeline contests={visible} />
+            )}
+        </div>
     );
 };

@@ -1,8 +1,8 @@
 export const submissions = {
+    backToWorkspace: "{{problem}} · submissions",
+    by: "by {{name}}",
     empty: "No submissions yet :(",
-    processing: "Processing…",
     title: "Submission #{{id}}",
-    backToProblem: "Back to problem",
     table: {
         user: "User",
         verdict: "Verdict",
@@ -13,10 +13,7 @@ export const submissions = {
         samples: "Samples",
         final: "Final",
         submitted: "Submitted",
-        cluster: "Cluster",
-        sample: "Sample",
         testcase: "Testcase",
-        files: "Files",
         rejudge: "Rejudge",
     },
     body: {

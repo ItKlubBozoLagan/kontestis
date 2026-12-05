@@ -74,12 +74,25 @@ export const nav: Translation<typeof enNav> = {
     searchOrganisations: "Pretraži organizacije…",
     noOrganisations: "Nema pronađenih organizacija.",
     manageOrganisations: "Sve organizacije",
+    recentOrganisations: "Nedavno",
+    organisationMembers: "Članovi i postavke",
     menu: "Izbornik",
+    copyToken: "Kopiraj token (dev)",
     notifications: {
         label: "Obavijesti",
         empty: "Sve si pročitao!",
+        emptyHint:
+            "Ovdje stižu podsjetnici na natjecanja, odgovori i obavijesti iz zadnja dva dana.",
         official: "Službeno",
+        unread: "Novih: {{count}}",
         markRead: "Označi sve kao pročitano",
+        events: {
+            "contest-start": "Uskoro počinje",
+            "contest-end": "Uskoro završava",
+            "new-question": "Novo pitanje",
+            "question-answer": "Stigao je odgovor na tvoje pitanje",
+            "new-announcement": "Nova obavijest",
+        },
         types: {
             "contest-start": "Natjecanje {{data}} uskoro počinje",
             "contest-end": "Natjecanje {{data}} uskoro završava",

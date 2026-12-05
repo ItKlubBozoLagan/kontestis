@@ -16,20 +16,38 @@ import { VerdictBadge } from "@/components/badges/VerdictBadge";
 import { DataTable } from "@/components/common/DataTable";
 import { Spinner } from "@/components/common/Spinner";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
 
 const formatOptionalDate = (date: Date | undefined) => (date ? formatDate(date) : "–");
 
+const mono = "font-mono text-xs";
+
 const SamplesCell = ({ passed }: { passed: boolean | null | undefined }) => {
+    const { t } = useTranslation();
+
     if (passed === undefined || passed === null)
         return <Minus className="text-muted-foreground size-4" />;
 
     return passed ? (
-        <Check className="size-4 text-green-600" />
+        <Check
+            className="text-ok size-4"
+            aria-label={t("managementProblems.submissions.samplesPassed")}
+        />
     ) : (
-        <X className="size-4 text-red-600" />
+        <X
+            className="text-bad size-4"
+            aria-label={t("managementProblems.submissions.samplesFailed")}
+        />
     );
 };
+
+/** A problem's submissions for the studio: polled, and faster while one is being rejudged. */
+export const problemSubmissions = (problemId: bigint) => ({
+    ...submissionQueries.allForProblem(problemId),
+    refetchInterval: (query: { state: { data?: ProblemSubmissionListItem[] } }) =>
+        query.state.data?.some((it) => it.reevaluation) ? 1000 : 10_000,
+});
 
 /** Every submission of a problem (staff view) with rejudge controls. */
 export const ProblemSubmissionsTable = ({
@@ -42,11 +60,7 @@ export const ProblemSubmissionsTable = ({
     canRejudge: boolean;
 }) => {
     const { t } = useTranslation();
-    const { data, isPending } = useQuery({
-        ...submissionQueries.allForProblem(problemId),
-        refetchInterval: (query) =>
-            query.state.data?.some((it) => it.reevaluation) ? 1000 : 10_000,
-    });
+    const { data, isPending } = useQuery(problemSubmissions(problemId));
     const reevaluate = useReevaluateSubmission();
 
     const columns = useMemo<ColumnDef<ProblemSubmissionListItem>[]>(
@@ -54,7 +68,7 @@ export const ProblemSubmissionsTable = ({
             {
                 accessorKey: "full_name",
                 header: t("managementProblems.submissions.columns.user"),
-                cell: ({ row }) => <span className="font-sans">{row.original.full_name}</span>,
+                cell: ({ row }) => <span className="font-medium">{row.original.full_name}</span>,
             },
             {
                 accessorKey: "verdict",
@@ -68,24 +82,26 @@ export const ProblemSubmissionsTable = ({
                 ),
             },
             {
+                accessorKey: "awarded_score",
+                header: t("managementProblems.submissions.columns.points"),
+                cell: ({ row }) => <ScoreBadge score={row.original.awarded_score} max={maxScore} />,
+            },
+            {
                 accessorKey: "time_used_millis",
                 header: t("managementProblems.submissions.columns.time"),
-                cell: ({ row }) => `${row.original.time_used_millis} ms`,
+                cell: ({ row }) => <span className={mono}>{row.original.time_used_millis} ms</span>,
             },
             {
                 accessorKey: "memory_used_megabytes",
                 header: t("managementProblems.submissions.columns.memory"),
-                cell: ({ row }) => `${row.original.memory_used_megabytes} MiB`,
+                cell: ({ row }) => (
+                    <span className={mono}>{row.original.memory_used_megabytes} MiB</span>
+                ),
             },
             {
                 accessorKey: "language",
                 header: t("managementProblems.submissions.columns.language"),
                 cell: ({ row }) => t(`programmingLanguages.${row.original.language}`),
-            },
-            {
-                accessorKey: "awarded_score",
-                header: t("managementProblems.submissions.columns.points"),
-                cell: ({ row }) => <ScoreBadge score={row.original.awarded_score} max={maxScore} />,
             },
             {
                 id: "samples",
@@ -100,7 +116,9 @@ export const ProblemSubmissionsTable = ({
                 sortingFn: (a, b) =>
                     a.original.id === b.original.id ? 0 : a.original.id > b.original.id ? 1 : -1,
                 header: t("managementProblems.submissions.columns.submitted"),
-                cell: ({ row }) => formatOptionalDate(row.original.created_at),
+                cell: ({ row }) => (
+                    <span className={mono}>{formatOptionalDate(row.original.created_at)}</span>
+                ),
             },
             ...(canRejudge
                 ? [
@@ -138,7 +156,7 @@ export const ProblemSubmissionsTable = ({
         [t, maxScore, canRejudge, reevaluate]
     );
 
-    if (isPending) return <Spinner className="mx-auto my-8" />;
+    if (isPending) return <Skeleton className="h-64 w-full rounded-xl" />;
 
     return (
         <DataTable

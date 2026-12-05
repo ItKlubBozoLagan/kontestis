@@ -1,114 +1,64 @@
 import { DEFAULT_ELO } from "@kontestis/models";
-import { textToHexColor } from "@kontestis/utils";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { useCurrentUser } from "@/api/auth";
-import { useCurrentOrganisationMembership } from "@/api/organisations";
-import { RankBadge } from "@/components/badges/RankBadge";
+import { organisationQueries, useCurrentOrganisationMembership } from "@/api/organisations";
 import { SubmissionActivity } from "@/components/charts/SubmissionActivity";
-import { PageHeader } from "@/components/common/PageHeader";
-import { Section } from "@/components/common/Section";
-import { UserAvatar } from "@/components/layout/UserMenu";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { EduDetails } from "@/features/account/EduDetails";
+import { ContestHistory } from "@/features/account/ContestHistory";
 import { EloChart } from "@/features/account/EloChart";
-import { RankProgress } from "@/features/account/RankProgress";
-import { isAdmin } from "@/lib/permissions";
-import { nextRank } from "@/lib/rank";
+import { useContestHistory } from "@/features/account/history";
+import { OrganisationRatings } from "@/features/account/OrganisationRatings";
+import { Preferences } from "@/features/account/Preferences";
+import { ProfileHero } from "@/features/account/ProfileHero";
+import { RankLadder } from "@/features/account/RankLadder";
+import { SignInPanel } from "@/features/account/SignInPanel";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { useOrganisationStore } from "@/stores/organisation";
 
+const split = "grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]";
+
+/**
+ * The viewer's profile, read top to bottom as: who I am and how I stand (identity, rating, the
+ * record behind it), where the rating has been and where it can go (history and the ladder of
+ * ranks), what I actually did (contests with results, a year of submissions) and, last, the
+ * account itself — sign-in, school identity and preferences. Ratings are per organisation, so
+ * everything here is about the organisation the viewer is working in.
+ */
 export const AccountPage = () => {
     const { t } = useTranslation();
     const user = useCurrentUser();
+    const organisationId = useOrganisationStore((state) => state.organisationId);
+    const { data: organisations } = useQuery(organisationQueries.all());
     const { data: membership } = useCurrentOrganisationMembership();
+    const { entries } = useContestHistory();
+
+    usePageTitle(t("account.title"));
 
     const elo = membership?.elo ?? DEFAULT_ELO;
-    const domain = user.email.split("@").at(-1);
-    const upcoming = nextRank(elo);
 
     return (
-        <>
-            <PageHeader title={t("account.title")} />
-            <Section title={t("account.label")} contentClassName="p-6">
-                <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-start">
-                    <div className="flex flex-col items-center gap-3">
-                        <UserAvatar
-                            name={user.full_name}
-                            src={user.picture_url}
-                            className="size-28 text-2xl"
-                        />
-                        <RankBadge elo={elo} showElo />
-                    </div>
-                    <div className="flex w-full max-w-md flex-col gap-4">
-                        <div className="flex flex-wrap gap-1.5">
-                            {domain && (
-                                <Badge
-                                    variant="outline"
-                                    className="text-neutral-900"
-                                    style={{
-                                        backgroundColor: textToHexColor(domain),
-                                        borderColor: textToHexColor(domain),
-                                    }}
-                                >
-                                    {domain}
-                                </Badge>
-                            )}
-                            {user.is_edu && (
-                                <Badge variant="secondary">
-                                    AAI@EduHr – {user.edu_data.associated_org}
-                                </Badge>
-                            )}
-                            {user.auth_source === "google" && (
-                                <Badge variant="outline">{t("account.badges.google")}</Badge>
-                            )}
-                            {user.auth_source === "managed" && (
-                                <Badge variant="outline">{t("account.badges.managed")}</Badge>
-                            )}
-                            {isAdmin(user) && (
-                                <Badge variant="destructive">{t("account.badges.admin")}</Badge>
-                            )}
-                        </div>
-                        <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="account-name">{t("account.fullName")}</Label>
-                            <Input
-                                id="account-name"
-                                value={user.full_name}
-                                readOnly
-                                className="font-mono"
-                            />
-                        </div>
-                        <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="account-email">{t("account.email")}</Label>
-                            <Input
-                                id="account-email"
-                                value={user.email}
-                                readOnly
-                                className="font-mono"
-                            />
-                        </div>
-                    </div>
-                </div>
-            </Section>
-            <Section
-                title={t("account.rank.title")}
-                actions={
-                    <span className="text-muted-foreground text-sm">
-                        {upcoming
-                            ? t("account.rank.next", {
-                                  points: upcoming.min - elo,
-                                  rank: t(`ranks.${upcoming.name}`),
-                              })
-                            : t("account.rank.max")}
-                    </span>
-                }
-            >
-                <RankProgress elo={elo} />
-                <p className="text-muted-foreground text-xs">{t("account.rank.hint")}</p>
-            </Section>
-            <EduDetails user={user} />
+        <div className="animate-rise mx-auto flex w-full max-w-[1040px] flex-col gap-6">
+            <ProfileHero
+                user={user}
+                organisation={organisations?.find((it) => it.id.toString() === organisationId)}
+                membership={membership}
+                elo={elo}
+                entries={entries}
+            />
+            <div className={split}>
+                <RankLadder elo={elo} className="lg:order-2" />
+                <EloChart />
+            </div>
+            <div className={`${split} lg:items-start`}>
+                <ContestHistory />
+                <OrganisationRatings />
+            </div>
             <SubmissionActivity />
-            <EloChart />
-        </>
+            <div className={`${split} lg:items-start`}>
+                <SignInPanel user={user} />
+                <Preferences />
+            </div>
+        </div>
     );
 };

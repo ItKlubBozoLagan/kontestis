@@ -1,23 +1,14 @@
 import type { Cluster, Contest } from "@kontestis/models";
 import { useQueries, useSuspenseQuery } from "@tanstack/react-query";
-import {
-    ChevronDown,
-    CircleCheck,
-    CircleX,
-    ListChecks,
-    LoaderCircle,
-    type LucideIcon,
-    TriangleAlert,
-} from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Check, ChevronDown, ChevronRight, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { type ComponentType, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import { contestQueries } from "@/api/contests";
 import { problemQueries } from "@/api/problems";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { toneSoft, toneText } from "@/features/arena/verdict";
 import {
     type CheckStatus,
     type ReadinessCheck,
@@ -25,39 +16,37 @@ import {
     type ReadinessSummary,
     summarise,
 } from "@/features/management/overview/readiness";
-import { useNow } from "@/hooks/useNow";
+import { useCoarseNow } from "@/hooks/useNow";
 import { cn } from "@/lib/utils";
 
 const PENDING_POLL = 10_000;
 
-const icons: Record<CheckStatus, LucideIcon> = {
-    pass: CircleCheck,
-    warn: TriangleAlert,
-    fail: CircleX,
-    loading: LoaderCircle,
+const looks: Record<
+    CheckStatus,
+    { icon: ComponentType<{ className?: string }>; tone: keyof typeof toneSoft }
+> = {
+    pass: { icon: Check, tone: "ok" },
+    warn: { icon: TriangleAlert, tone: "partial" },
+    fail: { icon: X, tone: "bad" },
+    loading: { icon: LoaderCircle, tone: "muted" },
 };
 
-const tones: Record<CheckStatus, string> = {
-    pass: "text-green-600 dark:text-green-400",
-    warn: "text-amber-600 dark:text-amber-400",
-    fail: "text-red-600 dark:text-red-400",
-    loading: "text-muted-foreground animate-spin",
-};
-
-const badgeTones: Record<CheckStatus, string> = {
-    pass: "border-green-300 bg-green-50 text-green-800 dark:border-green-800 dark:bg-green-950 dark:text-green-200",
-    warn: "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
-    fail: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
-    loading: "text-muted-foreground",
+/** Signal colour of a readiness state, for rings and numbers outside this file. */
+export const readinessColor: Record<CheckStatus, string> = {
+    pass: "var(--ok)",
+    warn: "var(--partial)",
+    fail: "var(--bad)",
+    loading: "var(--muted-foreground)",
 };
 
 /**
- * Loads what the checklist needs: the problem list, the clusters of every problem and the
- * testcase list of every scored cluster (one request per cluster, never per testcase).
+ * Loads what the checklist needs — the problem list, the clusters of every problem and the
+ * testcase count of every scored cluster (one request per cluster, never per testcase) — and
+ * runs the checks. The schedule check only needs minute precision, so nothing ticks here.
  */
-const useReadiness = (contest: Contest) => {
+export const useReadiness = (contest: Contest) => {
     const { t } = useTranslation();
-    const now = useNow();
+    const now = useCoarseNow();
     const { data: problems } = useSuspenseQuery(problemQueries.byContest(contest.id));
     const { data: members } = useSuspenseQuery(contestQueries.leaderboard(contest.id));
 
@@ -106,108 +95,126 @@ const useReadiness = (contest: Contest) => {
     return { checks, summary: summarise(checks) };
 };
 
-const SummaryBadge = ({ summary }: { summary: ReadinessSummary }) => {
+export type Readiness = ReturnType<typeof useReadiness>;
+
+/** "Ready to go", "2 things to fix", "1 warning": the checklist in three words. */
+export const useReadinessLabel = ({ status, fails, warnings }: ReadinessSummary) => {
     const { t } = useTranslation();
-    const { status, fails, warnings } = summary;
 
-    const label =
-        status === "fail"
-            ? fails === 1
-                ? t("management.overview.readiness.failOne")
-                : t("management.overview.readiness.failMany", { count: fails })
-            : status === "warn"
-            ? warnings === 1
-                ? t("management.overview.readiness.warningOne")
-                : t("management.overview.readiness.warningMany", { count: warnings })
-            : status === "pass"
-            ? t("management.overview.readiness.ready")
-            : t("management.overview.readiness.checking");
-    const Icon = icons[status];
-
-    return (
-        <Badge variant="outline" className={cn("gap-1.5 text-sm", badgeTones[status])}>
-            <Icon className={cn("size-3.5!", status === "loading" && "animate-spin")} />
-            {label}
-        </Badge>
-    );
+    switch (status) {
+        case "fail":
+            return t("management.overview.readiness.fail", { count: fails });
+        case "warn":
+            return t("management.overview.readiness.warning", { count: warnings });
+        case "pass":
+            return t("management.overview.readiness.ready");
+        default:
+            return t("management.overview.readiness.checking");
+    }
 };
+
+const rowClass = "flex items-center gap-3 px-4 py-3";
 
 const CheckRow = ({ check }: { check: ReadinessCheck }) => {
     const { t } = useTranslation();
-    const Icon = icons[check.status];
+    const { icon: Icon, tone } = looks[check.status];
     const failing = check.status === "fail" || check.status === "warn";
 
-    return (
-        <li className="flex items-start gap-3 py-2.5">
-            <Icon className={cn("mt-0.5 size-5 shrink-0", tones[check.status])} />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    const body = (
+        <>
+            <span
+                className={cn(
+                    "flex size-6 shrink-0 items-center justify-center rounded-md border",
+                    toneSoft[tone]
+                )}
+            >
+                <Icon className={cn("size-3.5", check.status === "loading" && "animate-spin")} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="text-sm font-medium">{check.title}</span>
-                <span className="text-muted-foreground text-sm break-words">{check.detail}</span>
-            </div>
-            {check.href && (
-                <Button
-                    asChild
-                    variant={failing ? "outline" : "ghost"}
-                    size="xs"
-                    className="shrink-0"
+                <span
+                    className={cn(
+                        "text-sm break-words",
+                        failing ? "text-foreground/80" : "text-muted-foreground"
+                    )}
                 >
-                    <Link to={check.href}>
-                        {failing
-                            ? t("management.overview.readiness.fix")
-                            : t("management.overview.readiness.view")}
-                    </Link>
-                </Button>
-            )}
+                    {check.detail}
+                </span>
+            </span>
+        </>
+    );
+
+    if (!check.href) return <li className={rowClass}>{body}</li>;
+
+    return (
+        <li>
+            <Link
+                to={check.href}
+                className={cn(
+                    rowClass,
+                    "hover:bg-muted/50 focus-visible:ring-ring group outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                )}
+            >
+                {body}
+                <span
+                    className={cn(
+                        "shrink-0 text-xs font-medium",
+                        failing ? toneText[tone] : "text-muted-foreground"
+                    )}
+                >
+                    {t(
+                        failing
+                            ? "management.overview.readiness.fix"
+                            : "management.overview.readiness.view"
+                    )}
+                </span>
+                <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+            </Link>
         </li>
     );
 };
 
-const CheckList = ({ checks }: { checks: ReadinessCheck[] }) => (
-    <ul className="divide-y px-4">
-        {checks.map((check) => (
-            <CheckRow key={check.id} check={check} />
-        ))}
-    </ul>
-);
-
-const Header = ({ summary, children }: { summary: ReadinessSummary; children?: ReactNode }) => {
+/**
+ * Before the start: every check that decides whether the contest can run, in the order a
+ * contest is built (problems, tests, points, schedule, people). A failing row says what is
+ * wrong and is a link straight to where it is fixed.
+ */
+export const LaunchChecklist = ({
+    readiness: { checks, summary },
+    className,
+}: {
+    readiness: Readiness;
+    className?: string;
+}) => {
     const { t } = useTranslation();
+    const label = useReadinessLabel(summary);
 
     return (
-        <div className="bg-muted/70 flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2">
-            <h2 className="flex items-center gap-2 text-base font-medium">
-                <ListChecks className="text-muted-foreground size-4" />
-                {t("management.overview.readiness.title")}
-            </h2>
-            <div className="flex items-center gap-2">
-                <SummaryBadge summary={summary} />
-                {children}
-            </div>
-        </div>
-    );
-};
-
-/** Upcoming contests: the full checklist, always open. */
-export const ReadinessChecklist = ({ contest }: { contest: Contest }) => {
-    const { checks, summary } = useReadiness(contest);
-
-    return (
-        <section className="bg-card overflow-hidden rounded-md border">
-            <div className="border-b">
-                <Header summary={summary} />
-            </div>
-            <CheckList checks={checks} />
+        <section className={cn("panel flex flex-col overflow-hidden", className)}>
+            <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 pt-3.5 pb-2.5">
+                <h2 className="eyebrow">{t("management.overview.readiness.title")}</h2>
+                <span className={cn("text-xs font-medium", toneText[looks[summary.status].tone])}>
+                    {label}
+                </span>
+            </header>
+            <ul className="divide-y border-t">
+                {checks.map((check) => (
+                    <CheckRow key={check.id} check={check} />
+                ))}
+            </ul>
         </section>
     );
 };
 
 /**
- * Running contests: only the summary line, and only when a check fails. The details can still
- * be expanded.
+ * While the contest runs the checklist stays out of the way — unless something is actually
+ * broken (a problem without tests, a failed generator). Then it is the loudest thing in the
+ * control room, with the failing checks one click away.
  */
-export const CollapsedReadiness = ({ contest }: { contest: Contest }) => {
+export const ReadinessAlert = ({ contest }: { contest: Contest }) => {
     const { t } = useTranslation();
     const { checks, summary } = useReadiness(contest);
+    const label = useReadinessLabel(summary);
     const [open, setOpen] = useState(false);
     const unresolved = checks.filter((it) => it.status === "fail" || it.status === "warn");
 
@@ -217,20 +224,41 @@ export const CollapsedReadiness = ({ contest }: { contest: Contest }) => {
         <Collapsible
             open={open}
             onOpenChange={setOpen}
-            className="bg-card overflow-hidden rounded-md border border-red-300 dark:border-red-900"
+            className="panel border-bad/40 overflow-hidden"
         >
-            <Header summary={summary}>
-                <CollapsibleTrigger asChild>
-                    <Button variant="ghost" size="xs">
-                        {open
-                            ? t("management.overview.readiness.hide")
-                            : t("management.overview.readiness.show")}
-                        <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
-                    </Button>
-                </CollapsibleTrigger>
-            </Header>
-            <CollapsibleContent className="border-t">
-                <CheckList checks={unresolved} />
+            <CollapsibleTrigger asChild>
+                <button
+                    type="button"
+                    className="bg-bad/8 hover:bg-bad/12 focus-visible:ring-ring flex w-full items-center gap-3 px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                >
+                    <TriangleAlert className="text-bad size-4 shrink-0" />
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5">
+                        <span className="text-bad text-sm font-semibold">{label}</span>
+                        <span className="text-muted-foreground truncate text-xs">
+                            {t("management.overview.readiness.broken")}
+                        </span>
+                    </span>
+                    <span className="text-muted-foreground hidden text-xs sm:inline">
+                        {t(
+                            open
+                                ? "management.overview.readiness.hide"
+                                : "management.overview.readiness.show"
+                        )}
+                    </span>
+                    <ChevronDown
+                        className={cn(
+                            "text-muted-foreground size-4 shrink-0 transition-transform",
+                            open && "rotate-180"
+                        )}
+                    />
+                </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+                <ul className="divide-y border-t">
+                    {unresolved.map((check) => (
+                        <CheckRow key={check.id} check={check} />
+                    ))}
+                </ul>
             </CollapsibleContent>
         </Collapsible>
     );

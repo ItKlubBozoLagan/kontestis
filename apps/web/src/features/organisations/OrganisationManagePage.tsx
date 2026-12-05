@@ -1,162 +1,74 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-    type Organisation,
-    type OrganisationMemberWithInfo,
-    OrganisationPermissionNames,
-    OrganisationPermissions,
-} from "@kontestis/models";
+import { type Organisation, OrganisationPermissions } from "@kontestis/models";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowLeft, Building2, Gauge, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
-import { hasPermission } from "permissio";
-import { useMemo, useState } from "react";
+import { ArrowRight, Check, ChevronLeft, Copy, Pencil, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { toast } from "sonner";
-import { z } from "zod";
 
 import { useCurrentUser } from "@/api/auth";
 import { HttpError } from "@/api/http";
-import {
-    organisationQueries,
-    useAddOrganisationMember,
-    useRemoveOrganisationMember,
-    useRenameOrganisation,
-    useUpdateOrganisationMember,
-} from "@/api/organisations";
-import { RankBadge } from "@/components/badges/RankBadge";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { CopyButton } from "@/components/common/CopyButton";
-import { DataTable } from "@/components/common/DataTable";
-import { PageHeader } from "@/components/common/PageHeader";
-import { PermissionsDialog } from "@/components/common/PermissionsDialog";
-import { Section } from "@/components/common/Section";
-import { Badge } from "@/components/ui/badge";
+import { organisationQueries, useRenameOrganisation } from "@/api/organisations";
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
-import {
-    Form,
-    FormControl,
-    FormField,
-    FormItem,
-    FormLabel,
-    FormMessage,
-} from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { IconAction } from "@/features/organisations/MemberRow";
+import { DEFAULT_ORGANISATION_ID, organisationHref } from "@/features/organisations/model";
+import { useOrganisationNameSchema } from "@/features/organisations/nameSchema";
+import { OrganisationMark } from "@/features/organisations/OrganisationMark";
+import { Roster } from "@/features/organisations/Roster";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { formatDate } from "@/lib/format";
 import { canInOrganisation } from "@/lib/permissions";
+import { snowflakeTime } from "@/lib/snowflake";
+import { useOrganisationStore } from "@/stores/organisation";
 
-const InfoSection = ({
+/** The title turned into a field: Enter saves, Escape puts the name back. */
+const RenameForm = ({
     organisation,
-    memberCount,
+    onDone,
 }: {
     organisation: Organisation;
-    memberCount: number;
+    onDone: () => void;
 }) => {
     const { t } = useTranslation();
     const rename = useRenameOrganisation(organisation.id);
-    const schema = z.object({ name: z.string().trim().min(1).max(128) });
+    const schema = useOrganisationNameSchema();
     const form = useForm({ resolver: zodResolver(schema), values: { name: organisation.name } });
 
-    const onSubmit = form.handleSubmit((values) =>
+    const onSubmit = form.handleSubmit((values) => {
+        if (values.name === organisation.name) return onDone();
+
         rename.mutate(values, {
-            onSuccess: () => toast.success(t("organisations.manage.info.renamed")),
+            onSuccess: () => {
+                toast.success(t("organisations.manage.renamed"));
+                onDone();
+            },
             onError: (error: HttpError) => {
                 if (error.status === 409)
-                    form.setError("name", { message: t("organisations.manage.info.conflict") });
+                    form.setError("name", { message: t("organisations.manage.conflict") });
                 else toast.error(error.message || t("errors.generic"));
             },
-        })
-    );
-
-    return (
-        <Section title={t("organisations.manage.info.title")} icon={Building2}>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
-                <Form {...form}>
-                    <form onSubmit={onSubmit} className="flex items-start gap-2">
-                        <FormField
-                            control={form.control}
-                            name="name"
-                            render={({ field }) => (
-                                <FormItem className="flex-1">
-                                    <FormLabel>{t("organisations.manage.info.name")}</FormLabel>
-                                    <div className="flex gap-2">
-                                        <FormControl>
-                                            <Input {...field} />
-                                        </FormControl>
-                                        <Button
-                                            type="submit"
-                                            disabled={rename.isPending || !form.formState.isDirty}
-                                        >
-                                            {t("organisations.manage.info.rename")}
-                                        </Button>
-                                    </div>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                    </form>
-                </Form>
-                <dl className="grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-1 text-sm md:border-l md:pl-4">
-                    <dt className="text-muted-foreground">{t("organisations.manage.info.id")}</dt>
-                    <dd className="flex items-center gap-1 font-mono">
-                        {organisation.id.toString()}
-                        <CopyButton value={organisation.id.toString()} />
-                    </dd>
-                    <dt className="text-muted-foreground">
-                        {t("organisations.manage.info.members")}
-                    </dt>
-                    <dd className="font-mono">{memberCount}</dd>
-                </dl>
-            </div>
-        </Section>
-    );
-};
-
-const AddMemberForm = ({ organisationId }: { organisationId: bigint }) => {
-    const { t } = useTranslation();
-    const add = useAddOrganisationMember(organisationId);
-    const schema = z.object({ email: z.email() });
-    const form = useForm({ resolver: zodResolver(schema), defaultValues: { email: "" } });
-
-    const onSubmit = form.handleSubmit(({ email }) =>
-        add.mutate(
-            { email: email.trim() },
-            {
-                onSuccess: () => {
-                    toast.success(t("organisations.manage.members.added"));
-                    form.reset();
-                },
-                onError: () =>
-                    form.setError("email", {
-                        message: t("organisations.manage.members.addFailed"),
-                    }),
-            }
-        )
-    );
+        });
+    });
 
     return (
         <Form {...form}>
-            <form onSubmit={onSubmit} className="flex w-full max-w-md items-start gap-2">
+            <form onSubmit={onSubmit} className="flex w-full max-w-lg items-start gap-1.5">
                 <FormField
                     control={form.control}
-                    name="email"
+                    name="name"
                     render={({ field }) => (
-                        <FormItem className="flex-1">
+                        <FormItem className="min-w-0 flex-1 gap-1">
                             <FormControl>
                                 <Input
-                                    type="email"
-                                    placeholder={t("organisations.manage.members.addPlaceholder")}
-                                    aria-label={t("organisations.manage.members.add")}
+                                    autoFocus
+                                    aria-label={t("organisations.manage.name")}
+                                    className="bg-card h-10 text-xl font-semibold tracking-tight md:text-xl"
+                                    onFocus={(event) => event.target.select()}
+                                    onKeyDown={(event) => event.key === "Escape" && onDone()}
                                     {...field}
                                 />
                             </FormControl>
@@ -164,288 +76,172 @@ const AddMemberForm = ({ organisationId }: { organisationId: bigint }) => {
                         </FormItem>
                     )}
                 />
-                <Button type="submit" disabled={add.isPending}>
-                    <UserPlus />
-                    {t("organisations.manage.members.add")}
+                <Button
+                    type="submit"
+                    size="icon"
+                    className="size-10"
+                    disabled={rename.isPending}
+                    aria-label={t("common.save")}
+                >
+                    <Check />
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-10"
+                    onClick={onDone}
+                    aria-label={t("common.cancel")}
+                >
+                    <X />
                 </Button>
             </form>
         </Form>
     );
 };
 
-const EloDialog = ({
-    member,
-    onSave,
-}: {
-    member: OrganisationMemberWithInfo;
-    onSave: (elo: number) => Promise<unknown>;
-}) => {
+/** The id support asks for, copied with one click. */
+const CopyId = ({ id }: { id: string }) => {
     const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const [elo, setElo] = useState(String(member.elo));
-    const [saving, setSaving] = useState(false);
-    const valid = /^\d{1,5}$/.test(elo);
+    const [copied, setCopied] = useState(false);
+
+    useEffect(() => {
+        if (!copied) return;
+
+        const timeout = setTimeout(() => setCopied(false), 1500);
+
+        return () => clearTimeout(timeout);
+    }, [copied]);
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                setOpen(next);
-
-                if (next) setElo(String(member.elo));
-            }}
+        <button
+            type="button"
+            title={copied ? t("common.copied") : t("common.copy")}
+            onClick={() => navigator.clipboard.writeText(id).then(() => setCopied(true))}
+            className="hover:text-foreground focus-visible:ring-ring flex items-center gap-1.5 rounded font-mono text-xs outline-none focus-visible:ring-2"
         >
-            <DialogTrigger asChild>
-                <Button variant="ghost" size="sm" className="font-sans">
-                    <Gauge />
-                    {t("organisations.manage.members.editElo")}
-                </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-sm">
-                <DialogHeader>
-                    <DialogTitle>{t("organisations.manage.members.eloTitle")}</DialogTitle>
-                    <DialogDescription>
-                        {t("organisations.manage.members.eloDescription", {
-                            name: member.full_name,
-                        })}
-                    </DialogDescription>
-                </DialogHeader>
-                <div className="flex flex-col gap-2">
-                    <Label htmlFor="member-elo">{t("organisations.manage.members.elo")}</Label>
-                    <div className="flex items-center gap-2">
-                        <Input
-                            id="member-elo"
-                            inputMode="numeric"
-                            value={elo}
-                            onChange={(event) => setElo(event.target.value)}
-                            className="font-mono"
-                        />
-                        {valid && <RankBadge elo={Number(elo)} />}
-                    </div>
-                </div>
-                <DialogFooter>
-                    <Button
-                        disabled={!valid || saving}
-                        onClick={async () => {
-                            setSaving(true);
-
-                            try {
-                                await onSave(Number(elo));
-                                setOpen(false);
-                            } finally {
-                                setSaving(false);
-                            }
-                        }}
-                    >
-                        {t("common.save")}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+            {t("organisations.manage.id")} {id}
+            {copied ? <Check className="text-ok size-3.5" /> : <Copy className="size-3.5" />}
+        </button>
     );
 };
 
-const MembersSection = ({
+const Header = ({
     organisation,
-    members,
+    memberCount,
+    canRename,
 }: {
     organisation: Organisation;
-    members: OrganisationMemberWithInfo[];
+    memberCount: number;
+    canRename: boolean;
 }) => {
     const { t } = useTranslation();
-    const user = useCurrentUser();
-    const update = useUpdateOrganisationMember(organisation.id);
-    const remove = useRemoveOrganisationMember(organisation.id);
-
-    const editor = members.find((member) => member.user_id === user.id);
-    const canEditUsers = canInOrganisation(
-        user,
-        editor?.permissions,
-        OrganisationPermissions.EDIT_USER
+    const [renaming, setRenaming] = useState(false);
+    const isCurrent = useOrganisationStore(
+        (state) => state.organisationId === organisation.id.toString()
     );
-    const canRemove = canInOrganisation(user, editor?.permissions, OrganisationPermissions.ADMIN);
-
-    // owner first, then alphabetical
-    const sorted = useMemo(
-        () =>
-            [...members].sort((a, b) =>
-                a.user_id === organisation.owner
-                    ? -1
-                    : b.user_id === organisation.owner
-                    ? 1
-                    : a.full_name.localeCompare(b.full_name)
-            ),
-        [members, organisation.owner]
-    );
-
-    const columns = useMemo<ColumnDef<OrganisationMemberWithInfo>[]>(
-        () => [
-            {
-                accessorKey: "full_name",
-                header: t("organisations.manage.members.columns.name"),
-                cell: ({ row: { original: member } }) => (
-                    <div className="flex flex-wrap items-center gap-1.5 font-sans">
-                        <span className="font-medium">{member.full_name}</span>
-                        {member.user_id === organisation.owner && (
-                            <Badge variant="destructive">
-                                {t("organisations.manage.members.owner")}
-                            </Badge>
-                        )}
-                        {hasPermission(member.permissions, OrganisationPermissions.ADMIN) && (
-                            <Badge className="bg-purple-600 text-white">
-                                <ShieldCheck />
-                                {t("organisations.manage.members.orgAdmin")}
-                            </Badge>
-                        )}
-                        {member.user_id === user.id && (
-                            <Badge variant="outline">{t("organisations.manage.members.you")}</Badge>
-                        )}
-                    </div>
-                ),
-            },
-            {
-                accessorKey: "email_domain",
-                header: t("organisations.manage.members.columns.domain"),
-                cell: ({ getValue }) => (
-                    <span className="text-muted-foreground">@{getValue<string>()}</span>
-                ),
-            },
-            {
-                accessorKey: "elo",
-                header: t("organisations.manage.members.columns.elo"),
-                cell: ({ row }) => <RankBadge elo={row.original.elo} showElo />,
-            },
-            {
-                id: "actions",
-                header: "",
-                enableSorting: false,
-                meta: { className: "text-right" },
-                cell: ({ row: { original: member } }) => {
-                    const isOwner = member.user_id === organisation.owner;
-                    const isSelf = member.user_id === user.id;
-
-                    if (isOwner || !canEditUsers) return null;
-
-                    return (
-                        <div className="flex justify-end gap-1">
-                            {!isSelf && (
-                                <PermissionsDialog
-                                    trigger={
-                                        <Button variant="ghost" size="sm" className="font-sans">
-                                            <ShieldCheck />
-                                            {t("organisations.manage.members.editPermissions")}
-                                        </Button>
-                                    }
-                                    name={member.full_name}
-                                    names={OrganisationPermissionNames}
-                                    bits={OrganisationPermissions}
-                                    value={member.permissions}
-                                    canGrant={(bit) =>
-                                        canInOrganisation(user, editor?.permissions, bit)
-                                    }
-                                    onSave={(permissions) =>
-                                        update.mutateAsync(
-                                            {
-                                                userId: member.user_id,
-                                                permissions,
-                                                elo: member.elo,
-                                            },
-                                            {
-                                                onSuccess: () =>
-                                                    toast.success(
-                                                        t("organisations.manage.members.saved")
-                                                    ),
-                                            }
-                                        )
-                                    }
-                                />
-                            )}
-                            <EloDialog
-                                member={member}
-                                onSave={(elo) =>
-                                    update.mutateAsync(
-                                        {
-                                            userId: member.user_id,
-                                            permissions: BigInt(member.permissions),
-                                            elo,
-                                        },
-                                        {
-                                            onSuccess: () =>
-                                                toast.success(
-                                                    t("organisations.manage.members.saved")
-                                                ),
-                                        }
-                                    )
-                                }
-                            />
-                            {canRemove && (
-                                <ConfirmDialog
-                                    trigger={
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            className="text-destructive hover:text-destructive font-sans"
-                                        >
-                                            <Trash2 />
-                                            {t("organisations.manage.members.remove")}
-                                        </Button>
-                                    }
-                                    title={t("organisations.manage.members.removeTitle", {
-                                        name: member.full_name,
-                                    })}
-                                    description={t(
-                                        "organisations.manage.members.removeDescription"
-                                    )}
-                                    confirmLabel={t("organisations.manage.members.remove")}
-                                    onConfirm={() =>
-                                        remove.mutateAsync(member.user_id, {
-                                            onSuccess: () =>
-                                                toast.success(
-                                                    t("organisations.manage.members.removed")
-                                                ),
-                                        })
-                                    }
-                                />
-                            )}
-                        </div>
-                    );
-                },
-            },
-        ],
-        [t, organisation.owner, user, editor, canEditUsers, canRemove, update, remove]
-    );
+    const isDefault = organisation.id === DEFAULT_ORGANISATION_ID;
 
     return (
-        <Section title={t("organisations.manage.members.title")} icon={Users}>
-            <DataTable
-                columns={columns}
-                data={sorted}
-                searchable
-                searchPlaceholder={t("organisations.manage.members.search")}
-                pageSize={25}
-                getRowId={(member) => member.id.toString()}
-                toolbar={canEditUsers && <AddMemberForm organisationId={organisation.id} />}
-            />
-        </Section>
+        <header className="flex flex-col gap-4">
+            <Link
+                to="/organisations"
+                className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-sm"
+            >
+                <ChevronLeft className="size-4" />
+                {t("organisations.manage.back")}
+            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 flex-1 items-center gap-4">
+                    <OrganisationMark
+                        name={organisation.name}
+                        src={organisation.avatar_url || undefined}
+                        active={isCurrent}
+                        className="size-14 rounded-xl text-xl"
+                    />
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        {renaming ? (
+                            <RenameForm
+                                organisation={organisation}
+                                onDone={() => setRenaming(false)}
+                            />
+                        ) : (
+                            <div className="flex min-w-0 items-center gap-1.5">
+                                <h1 className="min-w-0 text-3xl leading-tight font-semibold tracking-tight break-words">
+                                    {organisation.name}
+                                </h1>
+                                {canRename && (
+                                    <IconAction
+                                        label={t("organisations.manage.rename")}
+                                        onClick={() => setRenaming(true)}
+                                    >
+                                        <Pencil />
+                                    </IconAction>
+                                )}
+                            </div>
+                        )}
+                        <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                            <span>
+                                {t("organisations.manage.memberCount", { count: memberCount })}
+                            </span>
+                            {!isDefault && (
+                                <>
+                                    <span>·</span>
+                                    <span>
+                                        {t("organisations.manage.created", {
+                                            date: formatDate(snowflakeTime(organisation.id)),
+                                        })}
+                                    </span>
+                                </>
+                            )}
+                            <span>·</span>
+                            <CopyId id={organisation.id.toString()} />
+                        </p>
+                    </div>
+                </div>
+                {!isCurrent && (
+                    <Button variant="outline" asChild>
+                        <Link to={organisationHref(organisation.id)}>
+                            {t("organisations.manage.open")}
+                            <ArrowRight />
+                        </Link>
+                    </Button>
+                )}
+            </div>
+            {isDefault && (
+                <p className="text-muted-foreground text-sm">{t("organisations.manage.public")}</p>
+            )}
+        </header>
     );
 };
 
+/**
+ * An organisation's members and settings. The page is the roster — who is here, in what role,
+ * how they rank — with the organisation itself reduced to a header: its name (renamed in place
+ * by whoever may), size, age and id.
+ */
 export const OrganisationManagePage = () => {
-    const { t } = useTranslation();
-    const navigate = useNavigate();
+    const user = useCurrentUser();
     const { organisationId = "0" } = useParams<{ organisationId: string }>();
     const { data: organisation } = useSuspenseQuery(organisationQueries.detail(organisationId));
     const { data: members } = useSuspenseQuery(organisationQueries.members(organisationId));
 
+    usePageTitle(organisation.name);
+
+    const own = members.find((member) => member.user_id === user.id)?.permissions;
+
     return (
-        <div className="flex w-full flex-col gap-6">
-            <Button variant="ghost" size="sm" className="w-fit" onClick={() => navigate(-1)}>
-                <ArrowLeft />
-                {t("organisations.manage.back")}
-            </Button>
-            <PageHeader title={t("organisations.manage.title", { name: organisation.name })} />
-            <InfoSection organisation={organisation} memberCount={members.length} />
-            <MembersSection organisation={organisation} members={members} />
+        <div className="animate-rise mx-auto flex w-full max-w-[920px] flex-col gap-6">
+            <Header
+                organisation={organisation}
+                memberCount={members.length}
+                // the public organisation is built in and has no name of its own to change
+                canRename={
+                    organisation.id !== DEFAULT_ORGANISATION_ID &&
+                    canInOrganisation(user, own, OrganisationPermissions.ADMIN)
+                }
+            />
+            <Roster organisation={organisation} members={members} />
         </div>
     );
 };

@@ -23,8 +23,8 @@ export const ErrorView = ({ error, onRetry }: Props) => {
             : t("errors.pageCrashed");
 
     return (
-        <div className="flex w-full flex-col items-center gap-3 rounded-md border border-dashed py-16 text-center">
-            <AlertTriangle className="text-destructive size-8" />
+        <div className="mx-auto my-6 flex w-[calc(100%-2rem)] max-w-xl flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-14 text-center">
+            <AlertTriangle className="text-bad size-8" />
             <p className="text-lg font-medium">{title}</p>
             {error instanceof Error && status !== 404 && (
                 <p className="text-muted-foreground max-w-md font-mono text-xs">{error.message}</p>

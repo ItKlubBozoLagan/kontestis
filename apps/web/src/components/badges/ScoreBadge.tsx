@@ -1,24 +1,17 @@
 import { cn } from "@/lib/utils";
 
+/** The same three states a problem has everywhere else: nothing, some of it, all of it. */
 const tone = (score: number, max: number) => {
     if (max <= 0) return "text-muted-foreground";
 
-    const ratio = score / max;
+    if (score <= 0) return "text-bad";
 
-    if (ratio <= 0) return "text-red-700 dark:text-red-400";
+    if (score < max) return "text-partial";
 
-    if (ratio <= 0.25) return "text-red-600 dark:text-red-400";
-
-    if (ratio <= 0.5) return "text-orange-700 dark:text-orange-400";
-
-    if (ratio <= 0.75) return "text-yellow-600 dark:text-yellow-400";
-
-    if (ratio < 1) return "text-lime-600 dark:text-lime-400";
-
-    return "text-green-700 dark:text-green-400";
+    return "text-ok";
 };
 
-/** "score/max" colored from red (nothing) to green (full score). */
+/** "score/max": the score in its signal colour, what it is out of in grey. */
 export const ScoreBadge = ({
     score,
     max,
@@ -29,18 +22,16 @@ export const ScoreBadge = ({
     max: number;
     className?: string;
     dimWhenUnattempted?: boolean;
-}) => (
-    <span
-        className={cn(
-            "font-mono text-sm font-semibold tabular-nums",
-            score === null || score === undefined
-                ? dimWhenUnattempted
-                    ? "text-muted-foreground"
-                    : tone(0, max)
-                : tone(score, max),
-            className
-        )}
-    >
-        {score ?? (dimWhenUnattempted ? "–" : 0)}/{max}
-    </span>
-);
+}) => {
+    const unattempted = score === null || score === undefined;
+    const dim = unattempted && dimWhenUnattempted;
+
+    return (
+        <span className={cn("font-mono text-sm font-semibold tabular-nums", className)}>
+            <span className={dim ? "text-muted-foreground" : tone(score ?? 0, max)}>
+                {dim ? "–" : score ?? 0}
+            </span>
+            <span className="text-muted-foreground font-normal">/{max}</span>
+        </span>
+    );
+};

@@ -184,7 +184,7 @@ export function DataTable<T>({
                                 value={globalFilter}
                                 onChange={(event) => setGlobalFilter(event.target.value)}
                                 placeholder={searchPlaceholder ?? t("common.search")}
-                                className="pl-8"
+                                className="bg-card h-8 pl-8"
                             />
                         </div>
                     )}
@@ -193,9 +193,9 @@ export function DataTable<T>({
                     )}
                 </div>
             )}
-            <div className="bg-card overflow-hidden rounded-md border">
+            <div className="panel overflow-hidden">
                 <Table>
-                    <TableHeader className="bg-muted/70">
+                    <TableHeader className="bg-muted/40">
                         {table.getHeaderGroups().map((group) => (
                             <TableRow key={group.id} className="hover:bg-transparent">
                                 {group.headers.map((header) => {
@@ -206,7 +206,7 @@ export function DataTable<T>({
                                         <TableHead
                                             key={header.id}
                                             className={cn(
-                                                "h-10",
+                                                "text-muted-foreground h-9 text-xs",
                                                 header.column.columnDef.meta?.className
                                             )}
                                         >
