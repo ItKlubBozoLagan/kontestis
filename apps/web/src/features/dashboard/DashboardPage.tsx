@@ -1,234 +1,532 @@
+import type { ContestWithPermissions, ProblemSummary } from "@kontestis/models";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { formatDistanceToNow } from "date-fns";
-import {
-    Activity,
-    Bell,
-    CalendarClock,
-    CheckCircle2,
-    ChevronDown,
-    ChevronUp,
-    Layers,
-    Send,
-    Target,
-    Trophy,
-} from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowRight, CheckCircle2, ChevronRight, Library, Settings2, Trophy } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import { useCurrentUser } from "@/api/auth";
 import { contestQueries } from "@/api/contests";
-import { notificationQueries } from "@/api/notifications";
+import { useCurrentOrganisationMembership } from "@/api/organisations";
+import { problemQueries } from "@/api/problems";
 import { statsQueries } from "@/api/stats";
 import { SubmissionActivity } from "@/components/charts/SubmissionActivity";
-import { EmptyState } from "@/components/common/EmptyState";
-import { Section } from "@/components/common/Section";
-import { StatCard } from "@/components/common/StatCard";
-import { ContestPhaseBadge } from "@/components/contest/ContestPhaseBadge";
+import { Ring } from "@/components/common/Ring";
 import { JoinContestDialog } from "@/components/contest/JoinContestDialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDateLocale } from "@/hooks/useDateLocale";
-import { compareContests, contestPhase } from "@/lib/contest";
-import { formatDateTime, formatPercent } from "@/lib/format";
+import { problemStatus, scoreRatio, statusText, statusVar } from "@/features/arena/model";
+import { ContestRow } from "@/features/contests/ContestRow";
+import { useMyPoints } from "@/features/contests/ContestsPage";
+import { RegisterButton } from "@/features/contests/RegisterButton";
+import { useCanManage } from "@/features/contests/useCanManage";
+import { SiteAlerts } from "@/features/dashboard/SiteAlerts";
+import { useCoarseNow } from "@/hooks/useNow";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { formatClock, urgencyBar, urgencyText, useContestClock } from "@/lib/clock";
+import { contestEnd, contestPhase } from "@/lib/contest";
+import { formatDateTime, formatPercent, formatSeconds } from "@/lib/format";
+import { nextRank, rankFromElo } from "@/lib/rank";
+import { cn } from "@/lib/utils";
 
-const Overview = () => {
+const DEFAULT_ELO = 0;
+
+const FocusClock = ({ contest }: { contest: ContestWithPermissions }) => {
     const { t } = useTranslation();
-    const { data, isPending } = useQuery(statsQueries.overview());
-
-    if (isPending || !data)
-        return (
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {Array.from({ length: 4 }, (_, index) => (
-                    <Skeleton key={index} className="h-24" />
-                ))}
-            </div>
-        );
+    const clock = useContestClock(contest);
 
     return (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <StatCard
-                label={t("dashboard.stats.contests")}
-                value={data.contests}
-                icon={Trophy}
-                hint={t("dashboard.stats.contestsHint", {
-                    running: data.running_contests,
-                    upcoming: data.upcoming_contests,
-                })}
-            />
-            <StatCard label={t("dashboard.stats.problems")} value={data.problems} icon={Layers} />
-            <StatCard
-                label={t("dashboard.stats.submissions")}
-                value={data.submissions}
-                icon={Send}
-                hint={
-                    data.submissions > 0
-                        ? t("dashboard.stats.acceptedHint", {
-                              rate: formatPercent(data.accepted_submissions / data.submissions),
-                          })
-                        : undefined
-                }
-            />
-            <StatCard
-                label={t("dashboard.stats.solved")}
-                value={data.solved_problems}
-                icon={Target}
-                hint={t("dashboard.stats.solvedHint", { total: data.problems })}
+        <div className="flex flex-col gap-1 md:items-end">
+            <span className="eyebrow">{t(`contests.clock.${clock.phase}`)}</span>
+            <span
+                role="timer"
+                className={cn(
+                    "font-mono text-5xl leading-none font-semibold tracking-tight tabular-nums sm:text-6xl",
+                    urgencyText[clock.urgency]
+                )}
+            >
+                {formatClock(clock.remaining)}
+            </span>
+        </div>
+    );
+};
+
+const FocusProgress = ({ contest }: { contest: ContestWithPermissions }) => {
+    const clock = useContestClock(contest);
+
+    if (clock.phase !== "running") return null;
+
+    return (
+        <div className="bg-muted relative h-1">
+            <div
+                className={cn(
+                    "h-full transition-[width] duration-1000 ease-linear",
+                    urgencyBar[clock.urgency]
+                )}
+                style={{ width: `${Math.min(100, clock.progress * 100)}%` }}
             />
         </div>
     );
 };
 
-const UpcomingContests = () => {
+/** Next to the main action: the organiser's way into the workspace, or the viewer's registration. */
+const FocusRole = ({ contest, manages }: { contest: ContestWithPermissions; manages: boolean }) => {
     const { t } = useTranslation();
-    const { data: contests } = useSuspenseQuery(contestQueries.all());
 
-    const active = useMemo(
-        () =>
-            contests
-                .filter((contest) => contestPhase(contest) !== "finished")
-                .sort((a, b) => compareContests(a, b))
-                .slice(0, 6),
-        [contests]
-    );
+    if (manages)
+        return (
+            <Button asChild variant="outline">
+                <Link to={`/management/${contest.id}`}>
+                    <Settings2 />
+                    {t("home.focus.workspace")}
+                </Link>
+            </Button>
+        );
 
-    return (
-        <Section
-            title={t("dashboard.upcoming.title")}
-            icon={CalendarClock}
-            actions={
-                <Button variant="ghost" size="sm" asChild>
-                    <Link to="/contests">{t("dashboard.upcoming.all")}</Link>
-                </Button>
-            }
-            contentClassName="p-0"
-        >
-            {active.length === 0 ? (
-                <EmptyState title={t("dashboard.upcoming.empty")} className="py-8" />
-            ) : (
-                <ul className="divide-y">
-                    {active.map((contest) => (
-                        <li key={contest.id.toString()}>
-                            <Link
-                                to={`/contest/${contest.id}`}
-                                className="hover:bg-muted/60 flex flex-wrap items-center justify-between gap-2 px-4 py-3 transition-colors"
-                            >
-                                <span className="flex min-w-0 flex-col">
-                                    <span className="truncate font-medium">{contest.name}</span>
-                                    <span className="text-muted-foreground font-mono text-xs">
-                                        {formatDateTime(contest.start_time)}
-                                    </span>
-                                </span>
-                                <span className="flex items-center gap-2">
-                                    {contest.registered && (
-                                        <Badge
-                                            variant="outline"
-                                            className="gap-1 border-green-300 text-green-700 dark:text-green-400"
-                                        >
-                                            <CheckCircle2 className="size-3" />
-                                            {t("dashboard.upcoming.registered")}
-                                        </Badge>
-                                    )}
-                                    <ContestPhaseBadge contest={contest} />
-                                </span>
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </Section>
-    );
+    if (contest.registered)
+        return (
+            <span className="text-muted-foreground flex items-center gap-1.5 px-1 text-sm">
+                <CheckCircle2 className="text-ok size-4" />
+                {t("contests.table.registered")}
+            </span>
+        );
+
+    return <RegisterButton contest={contest} size="default" />;
 };
 
-const SiteAlerts = () => {
+/**
+ * The one thing that matters right now: the contest that is live, else the next one, else an
+ * invitation to practise. Everything else on the page is secondary to this card.
+ */
+const Focus = ({
+    live,
+    next,
+    points,
+    practice,
+}: {
+    live?: ContestWithPermissions;
+    next?: ContestWithPermissions;
+    points: Map<string, number>;
+    practice?: ProblemSummary;
+}) => {
     const { t } = useTranslation();
-    const locale = useDateLocale();
-    const [expanded, setExpanded] = useState(false);
-    const { data: notifications = [] } = useQuery(notificationQueries.all());
+    const canManage = useCanManage();
+    const contest = live ?? next;
 
-    const alerts = useMemo(
-        () =>
-            notifications
-                .filter((it) => it.type === "alert")
-                .sort((a, b) => b.created_at.getTime() - a.created_at.getTime()),
-        [notifications]
-    );
-
-    return (
-        <Section
-            title={t("dashboard.alerts.title")}
-            icon={Bell}
-            contentClassName="flex flex-col gap-2"
-        >
-            {alerts.length === 0 ? (
-                <p className="text-muted-foreground py-4 text-center">
-                    {t("dashboard.alerts.none")}
-                </p>
-            ) : (
-                <>
-                    {alerts.slice(0, expanded ? 8 : 2).map((alert) => (
-                        <div
-                            key={alert.id.toString()}
-                            className="bg-muted/50 flex flex-col gap-1 rounded-md border px-3 py-2"
-                        >
-                            <time
-                                className="text-muted-foreground text-xs"
-                                title={formatDateTime(alert.created_at)}
-                            >
-                                {formatDistanceToNow(alert.created_at, { addSuffix: true, locale })}
-                            </time>
-                            <span className="whitespace-pre-line">{alert.data}</span>
-                        </div>
-                    ))}
-                    {alerts.length > 2 && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="self-center"
-                            onClick={() => setExpanded((it) => !it)}
-                        >
-                            {expanded ? <ChevronUp /> : <ChevronDown />}
-                            {expanded
-                                ? t("dashboard.alerts.collapse")
-                                : t("dashboard.alerts.older")}
+    if (!contest)
+        return (
+            <section className="panel dot-grid flex flex-col items-start gap-4 p-6 sm:p-8">
+                <div className="flex flex-col gap-1.5">
+                    <span className="eyebrow">{t("home.focus.quiet")}</span>
+                    <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                        {t("home.focus.quietTitle")}
+                    </h2>
+                    <p className="text-muted-foreground max-w-prose text-sm">
+                        {t("home.focus.quietHint")}
+                    </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {practice && (
+                        <Button asChild>
+                            <Link to={`/problem/${practice.id}`}>
+                                <span className="max-w-56 truncate">
+                                    {t("home.focus.resume", { title: practice.title })}
+                                </span>
+                                <ArrowRight />
+                            </Link>
                         </Button>
                     )}
-                </>
-            )}
-        </Section>
+                    <Button asChild variant="outline">
+                        <Link to="/problems">
+                            <Library />
+                            {t("home.focus.archive")}
+                        </Link>
+                    </Button>
+                    <JoinContestDialog variant="outline" />
+                </div>
+            </section>
+        );
+
+    const isLive = contest === live;
+    const myPoints = points.get(contest.id.toString());
+
+    return (
+        <section className={cn("panel relative overflow-hidden", isLive && "border-ok/40")}>
+            <div className="dot-grid pointer-events-none absolute inset-0 [mask-image:linear-gradient(to_left,black,transparent_65%)]" />
+            <div className="relative grid gap-6 p-6 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                <div className="flex min-w-0 flex-col gap-3">
+                    <span
+                        className={cn(
+                            "flex h-6 w-fit items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium",
+                            isLive
+                                ? "border-ok/40 bg-ok/12 text-ok"
+                                : "border-partial/40 bg-partial/12 text-partial"
+                        )}
+                    >
+                        {isLive && <span className="bg-ok animate-breathe size-1.5 rounded-full" />}
+                        {t(isLive ? "home.focus.live" : "home.focus.next")}
+                    </span>
+                    <h2 className="text-3xl leading-tight font-semibold tracking-tight break-words sm:text-4xl">
+                        {contest.name}
+                    </h2>
+                    <p className="text-muted-foreground font-mono text-xs sm:text-sm">
+                        {isLive
+                            ? t("contests.clock.endsAt", {
+                                  time: formatDateTime(new Date(contestEnd(contest))),
+                              })
+                            : t("contests.clock.startsAt", {
+                                  time: formatDateTime(contest.start_time),
+                              })}
+                        {" · "}
+                        {formatSeconds(contest.duration_seconds)}
+                        {isLive && myPoints !== undefined && (
+                            <>
+                                {" · "}
+                                <span className="text-foreground font-semibold">
+                                    {t("home.focus.score", { points: myPoints })}
+                                </span>
+                            </>
+                        )}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {isLive ? (
+                            <Button asChild size="lg">
+                                <Link to={`/contest/${contest.id}`}>
+                                    {t("home.focus.enter")}
+                                    <ArrowRight />
+                                </Link>
+                            </Button>
+                        ) : (
+                            <Button asChild variant={contest.registered ? "default" : "outline"}>
+                                <Link to={`/contest/${contest.id}`}>
+                                    {t("home.focus.briefing")}
+                                    <ArrowRight />
+                                </Link>
+                            </Button>
+                        )}
+                        <FocusRole contest={contest} manages={canManage(contest)} />
+                    </div>
+                </div>
+                <FocusClock contest={contest} />
+            </div>
+            <FocusProgress contest={contest} />
+        </section>
     );
 };
 
+const isSolved = (problem: ProblemSummary) =>
+    problem.best_score !== null && problem.score > 0 && problem.best_score >= problem.score;
+
+const Tile = ({ label, children }: { label: string; children: ReactNode }) => (
+    <div className="panel flex flex-col gap-3 p-4">
+        <span className="eyebrow">{label}</span>
+        {children}
+    </div>
+);
+
+const Stats = ({ problems }: { problems: ProblemSummary[] | undefined }) => {
+    const { t } = useTranslation();
+    const { data: overview } = useQuery(statsQueries.overview());
+    // the same rule as the problem archive (best score reaches the maximum), so the two agree
+    const solved = problems?.filter(isSolved).length;
+    const { data: membership } = useCurrentOrganisationMembership();
+    const elo = membership?.elo ?? DEFAULT_ELO;
+    const rank = rankFromElo(elo);
+    const upcoming = nextRank(elo);
+    const span = upcoming ? upcoming.min - rank.min : 1;
+
+    return (
+        <div className="grid gap-3 sm:grid-cols-3">
+            <Tile label={t("home.stats.rating")}>
+                <div className="flex items-baseline gap-2">
+                    <span className="font-mono text-3xl leading-none font-semibold tabular-nums">
+                        {elo}
+                    </span>
+                    <span className="text-sm font-medium" style={{ color: rank.color }}>
+                        {t(`ranks.${rank.name}`)}
+                    </span>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                        <div
+                            className="h-full rounded-full"
+                            style={{
+                                width: `${upcoming ? ((elo - rank.min) / span) * 100 : 100}%`,
+                                background: rank.color,
+                            }}
+                        />
+                    </div>
+                    <span className="text-muted-foreground text-xs">
+                        {upcoming
+                            ? t("home.stats.toNext", {
+                                  points: upcoming.min - elo,
+                                  rank: t(`ranks.${upcoming.name}`),
+                              })
+                            : t("home.stats.topRank")}
+                    </span>
+                </div>
+            </Tile>
+            <Tile label={t("home.stats.solved")}>
+                {problems && solved !== undefined ? (
+                    <div className="flex items-center gap-3.5">
+                        <Ring
+                            ratio={problems.length > 0 ? solved / problems.length : 0}
+                            size={56}
+                            stroke={6}
+                            color="var(--ok)"
+                        />
+                        <div className="flex flex-col">
+                            <span className="font-mono text-3xl leading-none font-semibold tabular-nums">
+                                {solved}
+                                <span className="text-muted-foreground text-base font-normal">
+                                    {" / "}
+                                    {problems.length}
+                                </span>
+                            </span>
+                            <span className="text-muted-foreground mt-1.5 text-xs">
+                                {t("home.stats.problems")}
+                            </span>
+                        </div>
+                    </div>
+                ) : (
+                    <Skeleton className="h-14 w-full" />
+                )}
+            </Tile>
+            <Tile label={t("home.stats.accuracy")}>
+                {overview ? (
+                    <>
+                        <span className="font-mono text-3xl leading-none font-semibold tabular-nums">
+                            {overview.submissions > 0
+                                ? formatPercent(
+                                      overview.accepted_submissions / overview.submissions
+                                  )
+                                : "–"}
+                        </span>
+                        <div className="flex flex-col gap-1.5">
+                            <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                                <div
+                                    className="bg-primary h-full rounded-full"
+                                    style={{
+                                        width: `${
+                                            overview.submissions > 0
+                                                ? (overview.accepted_submissions /
+                                                      overview.submissions) *
+                                                  100
+                                                : 0
+                                        }%`,
+                                    }}
+                                />
+                            </div>
+                            <span className="text-muted-foreground text-xs">
+                                {t("home.stats.submissions", { count: overview.submissions })}
+                            </span>
+                        </div>
+                    </>
+                ) : (
+                    <Skeleton className="h-14 w-full" />
+                )}
+            </Tile>
+        </div>
+    );
+};
+
+const byNewest = (a: ProblemSummary, b: ProblemSummary) =>
+    b.contest_start_time.getTime() - a.contest_start_time.getTime();
+
+/** Started-but-unsolved problems first (newest contest first), then untouched ones. */
+const pickPractice = (problems: ProblemSummary[], now: number) => {
+    const finished = problems.filter(
+        (problem) =>
+            problem.score > 0 &&
+            contestPhase(
+                {
+                    start_time: problem.contest_start_time,
+                    duration_seconds: problem.contest_duration_seconds,
+                },
+                now
+            ) === "finished"
+    );
+
+    return [
+        ...finished.filter((problem) => problem.attempts > 0 && !isSolved(problem)).sort(byNewest),
+        ...finished.filter((problem) => problem.attempts === 0).sort(byNewest),
+    ].slice(0, 5);
+};
+
+const Practice = ({ problems, pending }: { problems: ProblemSummary[]; pending: boolean }) => {
+    const { t } = useTranslation();
+
+    return (
+        <section className="flex min-w-0 flex-col gap-2">
+            <div className="flex items-center justify-between px-1">
+                <h2 className="eyebrow">{t("home.practice.title")}</h2>
+                <Link
+                    to="/problems"
+                    className="text-muted-foreground hover:text-foreground flex items-center gap-0.5 text-xs"
+                >
+                    {t("dashboard.practice.all")}
+                    <ChevronRight className="size-3.5" />
+                </Link>
+            </div>
+            {pending ? (
+                <Skeleton className="h-64 w-full rounded-xl" />
+            ) : problems.length === 0 ? (
+                <p className="text-muted-foreground rounded-xl border border-dashed px-4 py-10 text-center text-sm">
+                    {t("dashboard.practice.fallback")}
+                </p>
+            ) : (
+                <ol className="panel divide-y overflow-hidden">
+                    {problems.map((problem) => {
+                        const status = problemStatus(
+                            problem.best_score ?? undefined,
+                            problem.score
+                        );
+
+                        return (
+                            <li key={problem.id.toString()}>
+                                <Link
+                                    to={`/problem/${problem.id}`}
+                                    className="hover:bg-muted/50 focus-visible:ring-ring group flex items-center gap-3 px-4 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                                >
+                                    <Ring
+                                        ratio={scoreRatio(problem.best_score, problem.score)}
+                                        size={30}
+                                        stroke={3.5}
+                                        color={statusVar[status]}
+                                    />
+                                    <span className="flex min-w-0 flex-1 flex-col">
+                                        <span className="truncate font-medium">
+                                            {problem.title}
+                                        </span>
+                                        <span className="text-muted-foreground truncate text-xs">
+                                            {problem.contest_name}
+                                        </span>
+                                    </span>
+                                    <span className="font-mono text-sm tabular-nums">
+                                        <span className={cn("font-semibold", statusText[status])}>
+                                            {problem.best_score ?? "–"}
+                                        </span>
+                                        <span className="text-muted-foreground">
+                                            /{problem.score}
+                                        </span>
+                                    </span>
+                                    <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                                </Link>
+                            </li>
+                        );
+                    })}
+                </ol>
+            )}
+        </section>
+    );
+};
+
+/**
+ * Home answers three questions in order: what should I do right now (the focus card), how am I
+ * doing (rating, solved, accuracy) and where was I (unfinished problems, recent contests).
+ */
 export const DashboardPage = () => {
     const { t } = useTranslation();
     const user = useCurrentUser();
+    const now = useCoarseNow();
+    const { data: contests } = useSuspenseQuery(contestQueries.all());
+    const { data: problems, isPending: problemsPending } = useQuery(problemQueries.summaries());
+    const points = useMyPoints();
+
+    usePageTitle();
+
+    const { live, upcoming, recent } = useMemo(() => {
+        const running = contests
+            .filter((contest) => contestPhase(contest, now) === "running")
+            // the viewer's own contests first, then whichever ends soonest
+            .sort(
+                (a, b) =>
+                    Number(b.registered) - Number(a.registered) || contestEnd(a) - contestEnd(b)
+            );
+        const upcoming = contests
+            .filter((contest) => contestPhase(contest, now) === "upcoming")
+            .sort((a, b) => a.start_time.getTime() - b.start_time.getTime());
+        const recent = contests
+            .filter((contest) => contestPhase(contest, now) === "finished")
+            .sort((a, b) => b.start_time.getTime() - a.start_time.getTime())
+            .slice(0, 4);
+
+        return { live: running, upcoming, recent };
+    }, [contests, now]);
+
+    const practice = useMemo(() => pickPractice(problems ?? [], now), [problems, now]);
+    const focus = live[0] ?? upcoming[0];
+    const others = [...live, ...upcoming].filter((contest) => contest !== focus).slice(0, 4);
+    const hour = new Date(now).getHours();
+    const greeting =
+        hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
     return (
-        <div className="flex flex-col gap-6">
-            <div className="flex flex-col items-center gap-3 py-2 text-center">
-                <img
-                    src="/evaluatorLogo.png"
-                    alt="Kontestis Evaluator"
-                    className="size-36 dark:invert-[.9]"
-                />
-                <p className="text-muted-foreground">
-                    {t("dashboard.welcome", { name: user.full_name })}
-                </p>
-                <JoinContestDialog />
+        <div className="animate-rise mx-auto flex w-full max-w-[1040px] flex-col gap-6">
+            <header className="flex flex-wrap items-end justify-between gap-3">
+                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                    {t(`home.greeting.${greeting}`, { name: user.full_name.split(" ")[0] })}
+                </h1>
+                {focus && <JoinContestDialog variant="outline" />}
+            </header>
+
+            <SiteAlerts />
+
+            <Focus live={live[0]} next={upcoming[0]} points={points} practice={practice[0]} />
+
+            {others.length > 0 && (
+                <section className="flex flex-col gap-2">
+                    <h2 className="eyebrow px-1">{t("home.also")}</h2>
+                    <div className="panel divide-y overflow-hidden">
+                        {others.map((contest) => (
+                            <ContestRow
+                                key={contest.id.toString()}
+                                contest={contest}
+                                phase={contestPhase(contest, now)}
+                            />
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            <Stats problems={problems} />
+
+            <div className="grid gap-6 lg:grid-cols-2">
+                <Practice problems={practice} pending={problemsPending} />
+                <section className="flex min-w-0 flex-col gap-2">
+                    <div className="flex items-center justify-between px-1">
+                        <h2 className="eyebrow flex items-center gap-1.5">
+                            <Trophy className="size-3.5" />
+                            {t("home.recent")}
+                        </h2>
+                        <Link
+                            to="/contests"
+                            className="text-muted-foreground hover:text-foreground flex items-center gap-0.5 text-xs"
+                        >
+                            {t("dashboard.next.all")}
+                            <ChevronRight className="size-3.5" />
+                        </Link>
+                    </div>
+                    {recent.length === 0 ? (
+                        <p className="text-muted-foreground rounded-xl border border-dashed px-4 py-10 text-center text-sm">
+                            {t("season.empty")}
+                        </p>
+                    ) : (
+                        <div className="panel divide-y overflow-hidden">
+                            {recent.map((contest) => (
+                                <ContestRow
+                                    key={contest.id.toString()}
+                                    contest={contest}
+                                    phase="finished"
+                                    points={points.get(contest.id.toString())}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </section>
             </div>
-            <Overview />
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <UpcomingContests />
-                <SiteAlerts />
-            </div>
-            <section className="flex flex-col gap-3">
-                <h2 className="flex items-center gap-2 text-lg font-normal">
-                    <Activity className="text-muted-foreground size-4" />
-                    {t("dashboard.activity.title")}
-                </h2>
-                <SubmissionActivity />
-            </section>
+
+            <SubmissionActivity className="panel" />
         </div>
     );
 };

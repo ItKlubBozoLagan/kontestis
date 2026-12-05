@@ -1,10 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { Organisation } from "@kontestis/models";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { z } from "zod";
 
 import { HttpError } from "@/api/http";
 import { useCreateOrganisation } from "@/api/organisations";
@@ -27,21 +27,33 @@ import {
     FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { useOrganisationNameSchema } from "@/features/organisations/nameSchema";
 
-const schema = z.object({ name: z.string().trim().min(1).max(128) });
-
-export const CreateOrganisationDialog = () => {
+/**
+ * Starts a new organisation from just a name. The caller decides what happens next through
+ * `onCreated` — the picker takes the new owner straight to the roster, where the obvious next
+ * step (adding people) is waiting.
+ */
+export const CreateOrganisationDialog = ({
+    variant = "default",
+    onCreated,
+}: {
+    variant?: "default" | "outline";
+    onCreated?: (organisation: Organisation) => void;
+}) => {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
     const create = useCreateOrganisation();
+    const schema = useOrganisationNameSchema();
     const form = useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } });
 
     const onSubmit = form.handleSubmit((values) =>
         create.mutate(values, {
-            onSuccess: () => {
+            onSuccess: (organisation) => {
                 toast.success(t("organisations.create.created"));
                 form.reset();
                 setOpen(false);
+                onCreated?.(organisation);
             },
             onError: (error: HttpError) => {
                 if (error.status === 409)
@@ -54,7 +66,7 @@ export const CreateOrganisationDialog = () => {
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button>
+                <Button variant={variant}>
                     <Plus />
                     {t("organisations.select.create")}
                 </Button>

@@ -25,9 +25,10 @@ export const CopyButton = ({ value, label }: { value: string; label?: string }) 
                     variant="outline"
                     size={label ? "sm" : "icon"}
                     className={label ? undefined : "size-8"}
+                    aria-label={label ? undefined : t(copied ? "common.copied" : "common.copy")}
                     onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true))}
                 >
-                    {copied ? <Check className="text-green-600" /> : <Copy />}
+                    {copied ? <Check className="text-ok" /> : <Copy />}
                     {label}
                 </Button>
             </TooltipTrigger>

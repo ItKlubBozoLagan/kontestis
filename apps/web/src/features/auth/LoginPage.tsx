@@ -1,15 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { GoogleLogin } from "@react-oauth/google";
-import { CheckCircle2, CircleAlert } from "lucide-react";
-import { useState } from "react";
+import { ChevronRight, LoaderCircle, Ticket } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { z } from "zod";
 
-import { useGoogleLogin, useManagedLogin } from "@/api/auth";
-import { HttpError } from "@/api/http";
-import { Alert } from "@/components/common/Alert";
+import { useManagedLogin } from "@/api/auth";
+import type { HttpError } from "@/api/http";
 import { Button } from "@/components/ui/button";
 import {
     Form,
@@ -20,61 +18,63 @@ import {
     FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
-import { AaiEduButton } from "@/features/auth/AaiEduButton";
-import { AuthCard } from "@/features/auth/AuthCard";
+import { AuthLayout, useGuestLink } from "@/features/auth/AuthLayout";
 import { CaptchaProvider } from "@/features/auth/CaptchaProvider";
+import { Divider, fieldClass } from "@/features/auth/FormParts";
+import { Notice, type NoticeTone } from "@/features/auth/Notice";
+import { PasswordInput } from "@/features/auth/PasswordInput";
+import { SsoButtons } from "@/features/auth/SsoButtons";
 import { useCaptcha } from "@/hooks/useCaptcha";
 
-const schema = z.object({
-    email: z.email(),
-    password: z.string().min(4).max(1024),
-});
+type Status = { tone: NoticeTone; message: string } | null;
 
-const EmailLoginForm = ({ onError }: { onError: (message: string | null) => void }) => {
+const EmailLoginForm = ({ onStatus }: { onStatus: (status: Status) => void }) => {
     const { t } = useTranslation();
     const getCaptcha = useCaptcha();
     const login = useManagedLogin();
+    const schema = useMemo(
+        () =>
+            z.object({
+                email: z.email(t("auth.validation.email")),
+                password: z.string().min(4, t("auth.validation.password")).max(1024),
+            }),
+        [t]
+    );
     const form = useForm({
         resolver: zodResolver(schema),
         defaultValues: { email: "", password: "" },
     });
 
+    const explain = (error: HttpError): Status => {
+        if (error.status === 401) return { tone: "bad", message: t("auth.login.errors.invalid") };
+
+        if (error.status === 403) return { tone: "bad", message: t("auth.login.errors.captcha") };
+
+        if (error.status === 422)
+            return error.message === "verification-repeat"
+                ? { tone: "info", message: t("auth.login.verificationResent") }
+                : { tone: "bad", message: t("auth.login.errors.unverified") };
+
+        return { tone: "bad", message: t("auth.login.errors.generic") };
+    };
+
     const onSubmit = form.handleSubmit(async (values) => {
-        onError(null);
+        onStatus(null);
 
         let captcha: string;
 
         try {
             captcha = await getCaptcha();
         } catch {
-            return onError(t("auth.login.errors.captchaUnavailable"));
+            return onStatus({ tone: "bad", message: t("auth.login.errors.captchaUnavailable") });
         }
 
-        login.mutate(
-            { ...values, captcha },
-            {
-                onError: (error: HttpError) => {
-                    if (error.status === 401) return onError(t("auth.login.errors.invalid"));
-
-                    if (error.status === 403) return onError(t("auth.login.errors.captcha"));
-
-                    if (error.status === 422)
-                        return onError(
-                            error.message === "verification-repeat"
-                                ? t("auth.login.verificationResent")
-                                : t("auth.login.errors.unverified")
-                        );
-
-                    onError(t("auth.login.errors.generic"));
-                },
-            }
-        );
+        login.mutate({ ...values, captcha }, { onError: (error) => onStatus(explain(error)) });
     });
 
     return (
         <Form {...form}>
-            <form onSubmit={onSubmit} className="flex w-full flex-col gap-4">
+            <form onSubmit={onSubmit} noValidate className="flex w-full flex-col gap-4">
                 <FormField
                     control={form.control}
                     name="email"
@@ -84,8 +84,12 @@ const EmailLoginForm = ({ onError }: { onError: (message: string | null) => void
                             <FormControl>
                                 <Input
                                     type="email"
+                                    inputMode="email"
                                     autoComplete="email"
+                                    autoCapitalize="none"
+                                    spellCheck={false}
                                     placeholder="user@example.com"
+                                    className={fieldClass}
                                     {...field}
                                 />
                             </FormControl>
@@ -100,13 +104,18 @@ const EmailLoginForm = ({ onError }: { onError: (message: string | null) => void
                         <FormItem>
                             <FormLabel>{t("auth.fields.password")}</FormLabel>
                             <FormControl>
-                                <Input type="password" autoComplete="current-password" {...field} />
+                                <PasswordInput
+                                    autoComplete="current-password"
+                                    className={fieldClass}
+                                    {...field}
+                                />
                             </FormControl>
                             <FormMessage />
                         </FormItem>
                     )}
                 />
-                <Button type="submit" disabled={login.isPending} className="w-full">
+                <Button type="submit" disabled={login.isPending} className="h-11 w-full">
+                    {login.isPending && <LoaderCircle className="animate-spin" />}
                     {t("auth.login.submit")}
                 </Button>
             </form>
@@ -114,88 +123,63 @@ const EmailLoginForm = ({ onError }: { onError: (message: string | null) => void
     );
 };
 
+/**
+ * Logging in, ordered by how people actually arrive: one-tap school or Google accounts first,
+ * email and password below, and a clearly marked door for pupils holding a contest-day
+ * username, who must not have to hunt for it.
+ */
 export const LoginPage = () => {
     const { t } = useTranslation();
     const location = useLocation();
     const [params] = useSearchParams();
-    const [error, setError] = useState<string | null>(null);
-    const googleLogin = useGoogleLogin();
+    const guestLink = useGuestLink();
+    const [status, setStatus] = useState<Status>(null);
 
     const registered = (location.state as { registered?: boolean } | null)?.registered;
 
     return (
         <CaptchaProvider>
-            <AuthCard
+            <AuthLayout
                 title={t("auth.login.title")}
                 description={t("auth.login.subtitle")}
                 footer={
-                    <Link to="/temp-login" className="text-primary hover:underline">
-                        {t("auth.login.temporary")}
-                    </Link>
+                    <>
+                        {t("auth.login.noAccount")}{" "}
+                        <Link
+                            to={guestLink("/register")}
+                            className="text-primary font-medium hover:underline"
+                        >
+                            {t("auth.login.register")}
+                        </Link>
+                    </>
                 }
             >
-                <div className="flex flex-col gap-4">
-                    {registered && (
-                        <Alert variant="success" icon={CheckCircle2}>
-                            {t("auth.login.registered")}
-                        </Alert>
-                    )}
-                    {params.has("confirmed") && (
-                        <Alert variant="success" icon={CheckCircle2}>
-                            {t("auth.login.confirmed")}
-                        </Alert>
-                    )}
-                    {error && (
-                        <Alert variant="destructive" icon={CircleAlert}>
-                            {error}
-                        </Alert>
-                    )}
-                    <div className="flex flex-col gap-6 md:flex-row md:items-stretch">
-                        <div className="flex flex-1 flex-col items-center gap-4 py-2">
-                            <span className="text-muted-foreground text-sm font-medium">
-                                {t("auth.login.withEmail")}
-                            </span>
-                            <EmailLoginForm onError={setError} />
-                            <span className="text-sm">
-                                {t("auth.login.noAccount")}{" "}
-                                <Link to="/register" className="text-primary hover:underline">
-                                    {t("auth.login.register")}
-                                </Link>
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-3 md:flex-col">
-                            <Separator className="flex-1 md:hidden" />
-                            <Separator orientation="vertical" className="hidden flex-1 md:block" />
-                            <span className="text-muted-foreground text-xs uppercase">
-                                {t("auth.login.or")}
-                            </span>
-                            <Separator className="flex-1 md:hidden" />
-                            <Separator orientation="vertical" className="hidden flex-1 md:block" />
-                        </div>
-                        <div className="flex flex-1 flex-col items-center gap-4 py-2">
-                            <span className="text-muted-foreground text-sm font-medium">
-                                {t("auth.login.withSso")}
-                            </span>
-                            <div className="flex flex-1 flex-col items-center justify-center gap-4">
-                                {import.meta.env.VITE_OAUTH_CLIENT_ID && (
-                                    <GoogleLogin
-                                        onSuccess={({ credential }) =>
-                                            credential && googleLogin.mutate(credential)
-                                        }
-                                        onError={() => setError(t("auth.login.errors.generic"))}
-                                        width="256"
-                                        size="large"
-                                        text="signin"
-                                        theme="outline"
-                                        shape="rectangular"
-                                    />
-                                )}
-                                <AaiEduButton purpose="login" />
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </AuthCard>
+                {registered && !status && <Notice tone="ok">{t("auth.login.registered")}</Notice>}
+                {params.has("confirmed") && !status && (
+                    <Notice tone="ok">{t("auth.login.confirmed")}</Notice>
+                )}
+                {status && <Notice tone={status.tone}>{status.message}</Notice>}
+                <SsoButtons onError={(message) => setStatus({ tone: "bad", message })} />
+                <Divider>{t("auth.login.withEmail")}</Divider>
+                <EmailLoginForm onStatus={setStatus} />
+                <Link
+                    to={guestLink("/temp-login")}
+                    className="panel hover:bg-muted/50 focus-visible:ring-ring group flex items-center gap-3 px-3.5 py-3 outline-none focus-visible:ring-2"
+                >
+                    <span className="bg-partial/12 text-partial flex size-9 shrink-0 items-center justify-center rounded-lg">
+                        <Ticket className="size-[18px]" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="text-foreground text-sm font-medium">
+                            {t("auth.contestDay.title")}
+                        </span>
+                        <span className="text-muted-foreground text-xs">
+                            {t("auth.contestDay.description")}
+                        </span>
+                    </span>
+                    <ChevronRight className="text-muted-foreground size-4 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+            </AuthLayout>
         </CaptchaProvider>
     );
 };

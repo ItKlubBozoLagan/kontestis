@@ -1,30 +1,38 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { EvaluationLanguage } from "@kontestis/models";
-import { useForm, useWatch } from "react-hook-form";
+import type { TFunction } from "i18next";
+import { useMemo } from "react";
+import { useForm, type UseFormReturn, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 
 import type { GeneratorFormValues } from "@/api/problems";
 import { CodeEditor } from "@/components/code/CodeEditor";
-import { Button } from "@/components/ui/button";
-import {
-    Form,
-    FormControl,
-    FormField,
-    FormItem,
-    FormLabel,
-    FormMessage,
-} from "@/components/ui/form";
+import { TOOLING_LANGUAGES } from "@/components/code/languages";
+import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { CodeFileButton } from "@/features/management/problems/CodeFileButton";
 import { LanguageSelect } from "@/features/management/problems/LanguageSelect";
+import { validationMessages } from "@/features/management/problems/problemDraft";
+import { cn } from "@/lib/utils";
 
-const schema = z.object({
-    name: z.string().trim().min(1).max(255),
-    language: z.enum(["python", "cpp", "c", "java", "go", "rust"]),
-    code: z.string().min(1),
-});
+const NAME_LIMIT = 255;
 
-type Values = z.infer<typeof schema>;
+const generatorSchema = (t: TFunction) => {
+    const messages = validationMessages(t);
+
+    return z.object({
+        name: z
+            .string()
+            .trim()
+            .min(1, messages.required)
+            .max(NAME_LIMIT, messages.maxLength(NAME_LIMIT)),
+        language: z.enum(["python", "cpp", "c", "java", "go", "rust"]),
+        code: z.string().refine((code) => code.trim().length > 0, messages.required),
+    });
+};
+
+export type GeneratorDraft = z.infer<ReturnType<typeof generatorSchema>>;
 
 export const GENERATOR_TEMPLATE = `import random
 import sys
@@ -38,98 +46,119 @@ print(n)
 print(*[random.randint(1, 1000) for _ in range(n)])
 `;
 
-export const GeneratorForm = ({
-    defaultValues,
-    onSubmit,
-    submitLabel,
-    editing = false,
+export const emptyGenerator = (): GeneratorDraft => ({
+    name: "",
+    language: "python",
+    code: GENERATOR_TEMPLATE,
+});
+
+export const generatorToDraft = (generator: GeneratorFormValues): GeneratorDraft => ({
+    name: generator.name,
+    language: generator.language as GeneratorDraft["language"],
+    code: generator.code,
+});
+
+export const useGeneratorForm = (defaultValues: GeneratorDraft) => {
+    const { t } = useTranslation();
+    const schema = useMemo(() => generatorSchema(t), [t]);
+
+    return useForm<GeneratorDraft>({ resolver: zodResolver(schema), defaultValues });
+};
+
+/**
+ * A generator's name, language and source. The create dialog and the generator's own page frame
+ * the same fields differently, so the form (and its save button) lives with whoever renders
+ * this.
+ */
+export const GeneratorFields = ({
+    form,
+    disabled = false,
+    flush = false,
+    minHeight = "320px",
+    maxHeight,
 }: {
-    defaultValues?: GeneratorFormValues;
-    onSubmit: (values: GeneratorFormValues) => Promise<unknown>;
-    submitLabel: string;
-    editing?: boolean;
+    form: UseFormReturn<GeneratorDraft>;
+    disabled?: boolean;
+    /** Inside a panel that supplies the frame: no border of its own, edge-to-edge editor. */
+    flush?: boolean;
+    minHeight?: string;
+    maxHeight?: string;
 }) => {
     const { t } = useTranslation();
-    const form = useForm<Values>({
-        resolver: zodResolver(schema),
-        defaultValues: (defaultValues as Values | undefined) ?? {
-            name: "",
-            language: "python",
-            code: GENERATOR_TEMPLATE,
-        },
-    });
     const language = useWatch({ control: form.control, name: "language" });
 
-    const submit = form.handleSubmit(async (values) => {
-        await onSubmit(values as GeneratorFormValues);
-        form.reset(values);
-    });
-
     return (
-        <Form {...form}>
-            <form onSubmit={submit} className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto]">
-                    <FormField
-                        control={form.control}
-                        name="name"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>{t("managementProblems.generators.name")}</FormLabel>
-                                <FormControl>
-                                    <Input {...field} />
-                                </FormControl>
-                                <FormMessage />
-                            </FormItem>
-                        )}
-                    />
-                    <FormField
-                        control={form.control}
-                        name="language"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormLabel>{t("managementProblems.generators.language")}</FormLabel>
-                                <LanguageSelect value={field.value} onChange={field.onChange} />
-                            </FormItem>
-                        )}
-                    />
-                </div>
+        <>
+            <div className={cn("flex flex-wrap items-end gap-3", flush && "border-b px-4 py-3")}>
                 <FormField
                     control={form.control}
-                    name="code"
+                    name="name"
                     render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>{t("managementProblems.generators.code")}</FormLabel>
-                            <CodeEditor
-                                value={field.value}
-                                onChange={field.onChange}
-                                language={language as EvaluationLanguage}
-                                minHeight="320px"
-                            />
+                        <FormItem className="min-w-48 flex-1">
+                            <FormLabel>{t("managementProblems.generators.name")}</FormLabel>
+                            <FormControl>
+                                <Input
+                                    {...field}
+                                    autoComplete="off"
+                                    disabled={disabled}
+                                    placeholder={t("managementProblems.generators.namePlaceholder")}
+                                />
+                            </FormControl>
                             <FormMessage />
                         </FormItem>
                     )}
                 />
-                <div className="flex items-center justify-end gap-2">
-                    {editing && form.formState.isDirty && (
-                        <>
-                            <span className="text-muted-foreground mr-auto text-sm">
-                                {t("managementProblems.form.unsaved")}
-                            </span>
-                            <Button type="button" variant="outline" onClick={() => form.reset()}>
-                                {t("managementProblems.form.reset")}
-                            </Button>
-                        </>
+                <FormField
+                    control={form.control}
+                    name="language"
+                    render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>{t("managementProblems.generators.language")}</FormLabel>
+                            <LanguageSelect
+                                value={field.value}
+                                onChange={field.onChange}
+                                disabled={disabled}
+                            />
+                        </FormItem>
                     )}
-                    <Button
-                        type="submit"
-                        disabled={
-                            form.formState.isSubmitting || (editing && !form.formState.isDirty)
-                        }
-                    >
-                        {submitLabel}
-                    </Button>
-                </div>
-            </form>
-        </Form>
+                />
+                {!disabled && (
+                    <CodeFileButton
+                        onLoad={(code, detected) => {
+                            form.setValue("code", code, {
+                                shouldDirty: true,
+                                shouldValidate: true,
+                            });
+
+                            if (detected && TOOLING_LANGUAGES.includes(detected))
+                                form.setValue("language", detected as GeneratorDraft["language"], {
+                                    shouldDirty: true,
+                                });
+                        }}
+                    />
+                )}
+            </div>
+            <FormField
+                control={form.control}
+                name="code"
+                render={({ field }) => (
+                    <FormItem className="gap-0">
+                        <FormLabel className="sr-only">
+                            {t("managementProblems.generators.code")}
+                        </FormLabel>
+                        <CodeEditor
+                            value={field.value}
+                            onChange={field.onChange}
+                            language={language as EvaluationLanguage}
+                            readOnly={disabled}
+                            minHeight={minHeight}
+                            maxHeight={maxHeight}
+                            className={cn(flush && "rounded-none border-0")}
+                        />
+                        <FormMessage className={flush ? "border-t px-4 py-2" : "pt-2"} />
+                    </FormItem>
+                )}
+            />
+        </>
     );
 };
