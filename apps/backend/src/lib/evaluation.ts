@@ -19,6 +19,7 @@ import { Database } from "../database/Database";
 import { Globals } from "../globals";
 import { Redis } from "../redis/Redis";
 import { RedisKeys } from "../redis/RedisKeys";
+import { Repositories } from "../repositories/Repositories";
 import { S3Client } from "../s3/S3";
 import { isContestRunning } from "./contest";
 import { evaluateTestcasesNew } from "./evaluation_rs";
@@ -45,41 +46,97 @@ export type ProblemDetails = {
 
 export type AxiosEvaluationResponse = [EvaluationResult[], undefined] | [undefined, AxiosError];
 
-export const updateContestMemberScore = async (
+export const updateContestMemberScore = (
     problemId: Snowflake,
     userId: Snowflake,
     createdAt: Date,
     score: number
-) => {
-    const problem = await Database.selectOneFrom("problems", ["contest_id"], { id: problemId });
+) =>
+    Repositories.transaction(async (repositories) => {
+        const problem = await repositories.problems.lock(problemId);
 
-    if (!problem) throw ERR_UNEXPECTED_STATE;
+        if (!problem) throw ERR_UNEXPECTED_STATE;
 
-    const contest = await Database.selectOneFrom(
-        "contests",
-        ["id", "start_time", "duration_seconds"],
-        { id: problem.contest_id }
-    );
+        const contest = await repositories.contests.selectOne(
+            ["id", "start_time", "duration_seconds"],
+            { id: problem.contest_id }
+        );
 
-    if (!contest) throw ERR_UNEXPECTED_STATE;
+        if (!contest) throw ERR_UNEXPECTED_STATE;
 
-    if (!isContestRunning(contest, createdAt.getTime())) return;
+        if (!isContestRunning(contest, createdAt.getTime())) return;
 
-    const contestMember = await Database.selectOneFrom("contest_members", ["id", "score"], {
-        contest_id: contest.id,
-        user_id: userId,
+        const contestMember = await repositories.contest_members.selectOne(["id", "score"], {
+            contest_id: contest.id,
+            user_id: userId,
+        });
+
+        if (!contestMember) return;
+
+        if (contestMember.score[problemId.toString()] >= score) return;
+
+        await repositories.contest_members.setScore(
+            { id: contestMember.id, contest_id: contest.id, user_id: userId },
+            "score",
+            problemId,
+            score
+        );
     });
 
-    if (!contestMember) return;
+const updateRejudgedSubmission = (submission: Submission) =>
+    Repositories.transaction(async (repositories) => {
+        await repositories.problems.lock(submission.problem_id);
 
-    if (contestMember.score[problemId.toString()] >= score) return;
+        const previous = await repositories.submissions.selectOne(["awarded_score"], {
+            id: submission.id,
+        });
 
-    await Database.setMapEntry(
-        { id: contestMember.id, contest_id: contest.id, user_id: userId },
-        "score",
-        problemId,
-        score
-    );
+        if (!previous) return;
+
+        await repositories.submissions.update(
+            {
+                awarded_score: submission.awarded_score,
+                verdict: submission.verdict,
+                compiler_output: submission.compiler_output,
+                memory_used_megabytes: submission.memory_used_megabytes,
+                time_used_millis: submission.time_used_millis,
+                samples_passed: submission.samples_passed,
+                ...(submission.verdict === "compilation_error" ? { error: submission.error } : {}),
+            },
+            { id: submission.id }
+        );
+
+        // the zero of a failed evaluation says nothing about the solution
+        if (submission.verdict === "evaluation_error") return;
+
+        await repositories.exam_final_submissions.followSubmissions([
+            {
+                id: submission.id,
+                previous_score: previous.awarded_score,
+                awarded_score: submission.awarded_score,
+            },
+        ]);
+        await repositories.contest_members.refreshScores(submission.problem_id, submission.user_id);
+    });
+
+const logStoreFailure = (error: unknown) => Logger.error("submission store failed: ", error + "");
+
+/**
+ * Stores a judged submission, then its score on the leaderboard. The order matters: scores are
+ * recalculated from the stored submissions, so one that isn't stored yet would be left out.
+ */
+export const storeSubmission = async (submission: Submission, isRejudge: boolean) => {
+    await (isRejudge
+        ? updateRejudgedSubmission(submission)
+        : Repositories.submissions.insert(submission)
+    ).catch(logStoreFailure);
+
+    await updateContestMemberScore(
+        submission.problem_id,
+        submission.user_id,
+        new Date(submission.created_at.toString()),
+        submission.awarded_score
+    ).catch(logStoreFailure);
 };
 
 const evaluateTestcases = async (
@@ -469,34 +526,7 @@ export const beginEvaluation = async (
             samples_passed: samplesPassed,
         } as Submission;
 
-        await Promise.all([
-            existingSubmission
-                ? Database.update(
-                      "submissions",
-                      {
-                          awarded_score: newSubmission.awarded_score,
-                          verdict: newSubmission.verdict,
-                          compiler_output: newSubmission.compiler_output,
-                          memory_used_megabytes: newSubmission.memory_used_megabytes,
-                          time_used_millis: newSubmission.time_used_millis,
-                          samples_passed: newSubmission.samples_passed,
-                          error:
-                              verdict === "compilation_error"
-                                  ? clusterSubmissions.find(
-                                        (submission) => submission?.verdict === "compilation_error"
-                                    )?.compilationError
-                                  : undefined,
-                      },
-                      { id: newSubmission.id }
-                  )
-                : Database.insertInto("submissions", newSubmission),
-            updateContestMemberScore(
-                problemDetails.problemId,
-                userId,
-                new Date(newSubmission.created_at.toString()),
-                score
-            ),
-        ]).catch((error) => Logger.error("submission store failed: ", error + ""));
+        await storeSubmission(newSubmission, existingSubmission !== undefined);
 
         // I know I can put this in Promise.all, but it needs to be removed
         // from redis after we have successfully stored it in the database

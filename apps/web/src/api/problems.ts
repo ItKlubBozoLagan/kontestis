@@ -139,6 +139,9 @@ const useInvalidateProblems = () => {
         );
 };
 
+/** Everything that shows points: changing or deleting a cluster or a problem recalculates it all. */
+const SCORES = [["problems"], ["submissions"], ["final-submissions"], ["contests"]];
+
 export const useCreateProblem = (contestId: Id) => {
     const invalidate = useInvalidateProblems();
 
@@ -163,7 +166,7 @@ export const useDeleteProblem = () => {
 
     return useMutation({
         mutationFn: (problemId: Id) => api.delete(`/problem/${problemId}`),
-        onSuccess: () => invalidate(),
+        onSuccess: () => invalidate(...SCORES),
     });
 };
 
@@ -191,7 +194,7 @@ export const useUpdateCluster = (problemId: Id) => {
     return useMutation({
         mutationFn: ({ clusterId, ...body }: ClusterFormValues & { clusterId: Id }) =>
             api.patch(`/problem/${problemId}/cluster/${clusterId}`, body),
-        onSuccess: () => invalidate(["problems"]),
+        onSuccess: () => invalidate(...SCORES),
     });
 };
 
@@ -200,7 +203,7 @@ export const useDeleteCluster = (problemId: Id) => {
 
     return useMutation({
         mutationFn: (clusterId: Id) => api.delete(`/problem/${problemId}/cluster/${clusterId}`),
-        onSuccess: () => invalidate(["problems"]),
+        onSuccess: () => invalidate(...SCORES),
     });
 };
 

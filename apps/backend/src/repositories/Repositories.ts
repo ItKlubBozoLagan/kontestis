@@ -68,6 +68,8 @@ export type ExamFinalSubmissionWithProblemId = KontestisTables["exam_final_submi
     problem_id: bigint;
 };
 
+export type ScoreChange = { id: bigint; previous_score: number; awarded_score: number };
+
 export class TableRepository<Table extends TableName> {
     constructor(protected readonly table: Table, protected readonly runner?: Runner) {}
 
@@ -203,6 +205,43 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
         score: number
     ) {
         return Database.setMapEntry(member, map, problemId, score, this.runner);
+    }
+
+    /**
+     * Sets the leaderboard scores of a problem to the best submission made during the contest.
+     * Members without one keep their score: some contests were moved after they had been held,
+     * so their submissions are outside of the current start and end.
+     */
+    async refreshScores(problemId: bigint, userId?: bigint): Promise<void> {
+        await this.query(
+            `UPDATE contest_member_scores scores
+             SET score = best.score
+             FROM (
+                 SELECT problems.contest_id,
+                        submissions.user_id,
+                        MAX(submissions.awarded_score) AS score
+                 FROM submissions
+                 JOIN problems ON problems.id = submissions.problem_id
+                 JOIN contests ON contests.id = problems.contest_id
+                 WHERE submissions.problem_id = $1
+                   AND ($2::bigint IS NULL OR submissions.user_id = $2)
+                   AND submissions.created_at BETWEEN contests.start_time
+                       AND contests.start_time + contests.duration_seconds * interval '1 second'
+                 GROUP BY problems.contest_id, submissions.user_id
+             ) best
+             WHERE scores.problem_id = $1
+               AND scores.contest_id = best.contest_id
+               AND scores.user_id = best.user_id
+               AND scores.score <> best.score`,
+            [problemId, userId ?? null]
+        );
+    }
+
+    async deleteScores(problemId: bigint): Promise<void> {
+        await this.query("DELETE FROM contest_member_scores WHERE problem_id = $1", [problemId]);
+        await this.query("DELETE FROM contest_member_exam_scores WHERE problem_id = $1", [
+            problemId,
+        ]);
     }
 
     /**
@@ -448,6 +487,88 @@ class SubmissionRepository extends TableRepository<"submissions"> {
         return result;
     }
 
+    /**
+     * The submissions a change of the cluster can affect: the ones with a result for it, and the
+     * ones whose evaluation failed, since it may have failed because of this cluster.
+     */
+    async selectIdsAffectedByCluster(problemId: bigint, clusterId: bigint): Promise<bigint[]> {
+        const rows = await this.query<{ id: bigint }>(
+            `SELECT id
+             FROM submissions
+             WHERE problem_id = $1
+               AND (verdict = 'evaluation_error' OR EXISTS (
+                   SELECT 1
+                   FROM cluster_submissions
+                   WHERE cluster_submissions.submission_id = submissions.id
+                     AND cluster_submissions.cluster_id = $2
+               ))`,
+            [problemId, clusterId]
+        );
+
+        return rows.map((row) => row.id);
+    }
+
+    /**
+     * Adds submissions up again from their stored cluster results, the way an evaluation does, and
+     * returns the ones whose score changed. A failed evaluation is only added up when it has a
+     * result for every cluster; otherwise it takes a rejudge to know the score.
+     */
+    recalculate(submissionIds: bigint[]): Promise<ScoreChange[]> {
+        return this.query(
+            `WITH results AS (
+                 -- a few old submissions have two results for one cluster, the newer one counts
+                 SELECT DISTINCT ON (cluster_submissions.submission_id, clusters.id)
+                        cluster_submissions.submission_id,
+                        cluster_submissions.awarded_score,
+                        cluster_submissions.verdict,
+                        clusters.id AS cluster_id,
+                        clusters.order_number,
+                        clusters.is_sample
+                 FROM cluster_submissions
+                 JOIN clusters ON clusters.id = cluster_submissions.cluster_id
+                 WHERE cluster_submissions.submission_id = ANY($1::bigint[])
+                 ORDER BY cluster_submissions.submission_id, clusters.id, cluster_submissions.id DESC
+             ), totals AS (
+                 SELECT submissions.id,
+                        submissions.awarded_score AS previous_score,
+                        COALESCE(SUM(results.awarded_score), 0)::integer AS awarded_score,
+                        CASE
+                            WHEN COUNT(results.cluster_id) = 0
+                              OR BOOL_OR(results.verdict = submissions.verdict)
+                            THEN submissions.verdict
+                            ELSE COALESCE(
+                                (ARRAY_AGG(results.verdict ORDER BY results.order_number, results.cluster_id)
+                                    FILTER (WHERE results.verdict <> 'accepted'))[1],
+                                'accepted'
+                            )
+                        END AS verdict,
+                        COALESCE(
+                            BOOL_AND(results.verdict = 'accepted') FILTER (WHERE results.is_sample),
+                            true
+                        ) AS samples_passed
+                 FROM submissions
+                 LEFT JOIN results ON results.submission_id = submissions.id
+                 WHERE submissions.id = ANY($1::bigint[])
+                 GROUP BY submissions.id
+                 HAVING submissions.verdict <> 'evaluation_error'
+                     OR COUNT(results.cluster_id) = (
+                         SELECT COUNT(*) FROM clusters WHERE clusters.problem_id = submissions.problem_id
+                     )
+             ), updated AS (
+                 UPDATE submissions
+                 SET awarded_score = totals.awarded_score,
+                     verdict = totals.verdict,
+                     samples_passed = totals.samples_passed
+                 FROM totals
+                 WHERE submissions.id = totals.id
+             )
+             SELECT id, previous_score, awarded_score
+             FROM totals
+             WHERE previous_score <> awarded_score`,
+            [submissionIds]
+        );
+    }
+
     /** Cluster results of a submission with their testcase results nested, ordered like the problem. */
     selectDetails(submissionId: bigint): Promise<ClusterSubmissionDetails[]> {
         return this.query<ClusterSubmissionDetails>(
@@ -495,9 +616,64 @@ class SubmissionRepository extends TableRepository<"submissions"> {
     }
 }
 
+/** The points of a stored result after its cluster went from $2 to $3 points. */
+const rescaledScore = (table: "cluster_submissions" | "testcase_submissions") =>
+    `CASE
+         WHEN ${table}.verdict = 'accepted' THEN $3::integer
+         WHEN $2::integer > 0 THEN LEAST(
+             $3::integer,
+             ROUND(${table}.awarded_score::numeric * $3::integer / $2::integer)::integer
+         )
+         ELSE LEAST($3::integer, ${table}.awarded_score)
+     END`;
+
+class ClusterSubmissionRepository extends TableRepository<"cluster_submissions"> {
+    constructor(runner?: Runner) {
+        super("cluster_submissions", runner);
+    }
+
+    /**
+     * Applies new cluster points to the stored results. The share a checker awarded isn't stored,
+     * so partial results are scaled from the old points and rounded; a rejudge gives exact ones.
+     */
+    async rescale(clusterId: bigint, previousPoints: number, points: number): Promise<void> {
+        const parameters = [clusterId, previousPoints, points];
+
+        await this.query(
+            `UPDATE testcase_submissions
+             SET awarded_score = ${rescaledScore("testcase_submissions")}
+             FROM cluster_submissions
+             WHERE cluster_submissions.id = testcase_submissions.cluster_submission_id
+               AND cluster_submissions.cluster_id = $1`,
+            parameters
+        );
+        await this.query(
+            `UPDATE cluster_submissions
+             SET awarded_score = ${rescaledScore("cluster_submissions")}
+             WHERE cluster_id = $1`,
+            parameters
+        );
+    }
+}
+
 class ProblemRepository extends TableRepository<"problems"> {
     constructor(runner?: Runner) {
         super("problems", runner);
+    }
+
+    /**
+     * Holds a problem until the end of the transaction, so its scores are changed by one operation
+     * at a time. Resolves to undefined if the problem doesn't exist.
+     */
+    async lock(
+        problemId: bigint
+    ): Promise<Pick<KontestisTables["problems"], "contest_id"> | undefined> {
+        const [problem] = await this.query<Pick<KontestisTables["problems"], "contest_id">>(
+            "SELECT contest_id FROM problems WHERE id = $1 FOR NO KEY UPDATE",
+            [problemId]
+        );
+
+        return problem;
     }
 
     selectWithTotalPoints(contestId: bigint): Promise<ProblemWithTotalPoints[]> {
@@ -631,6 +807,52 @@ class ExamFinalSubmissionRepository extends TableRepository<"exam_final_submissi
         return result;
     }
 
+    /**
+     * Moves exam grades along with the submissions they were taken from. Grades that were reviewed
+     * or edited by hand stay as they are.
+     */
+    async followSubmissions(changes: ScoreChange[]): Promise<void> {
+        if (changes.length === 0) return;
+
+        await this.query(
+            `WITH changes AS (
+                 SELECT *
+                 FROM unnest($1::bigint[], $2::integer[], $3::integer[])
+                     AS change(submission_id, previous_score, awarded_score)
+             ), finals AS (
+                 UPDATE exam_final_submissions
+                 SET final_score = changes.awarded_score
+                 FROM changes
+                 WHERE exam_final_submissions.submission_id = changes.submission_id
+                   AND exam_final_submissions.final_score = changes.previous_score
+                   AND exam_final_submissions.reviewed IS NOT TRUE
+                 RETURNING exam_final_submissions.*
+             )
+             UPDATE contest_member_exam_scores scores
+             SET score = finals.final_score
+             FROM finals
+             JOIN submissions ON submissions.id = finals.submission_id
+             WHERE scores.contest_id = finals.contest_id
+               AND scores.user_id = finals.user_id
+               AND scores.problem_id = submissions.problem_id`,
+            [
+                changes.map((change) => change.id),
+                changes.map((change) => change.previous_score),
+                changes.map((change) => change.awarded_score),
+            ]
+        );
+    }
+
+    async deleteForProblem(problemId: bigint): Promise<void> {
+        await this.query(
+            `DELETE FROM exam_final_submissions
+             USING submissions
+             WHERE submissions.id = exam_final_submissions.submission_id
+               AND submissions.problem_id = $1`,
+            [problemId]
+        );
+    }
+
     selectWithProblemIds(
         contestId: bigint,
         userId: bigint
@@ -683,7 +905,7 @@ export class RepositoryRegistry {
     readonly clusters: TableRepository<"clusters">;
     readonly testcases: TableRepository<"testcases">;
     readonly submissions: SubmissionRepository;
-    readonly cluster_submissions: TableRepository<"cluster_submissions">;
+    readonly cluster_submissions: ClusterSubmissionRepository;
     readonly testcase_submissions: TableRepository<"testcase_submissions">;
     readonly contest_members: ContestMemberRepository;
     readonly contest_questions: TableRepository<"contest_questions">;
@@ -707,7 +929,7 @@ export class RepositoryRegistry {
         this.clusters = new TableRepository("clusters", runner);
         this.testcases = new TableRepository("testcases", runner);
         this.submissions = new SubmissionRepository(runner);
-        this.cluster_submissions = new TableRepository("cluster_submissions", runner);
+        this.cluster_submissions = new ClusterSubmissionRepository(runner);
         this.testcase_submissions = new TableRepository("testcase_submissions", runner);
         this.contest_members = new ContestMemberRepository(runner);
         this.contest_questions = new TableRepository("contest_questions", runner);

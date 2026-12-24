@@ -263,7 +263,8 @@ export const managementProblems: Translation<typeof en> = {
         pointsOf: "Bodovi: {{name}}",
         pointsHint: "Bodove klastera mijenjaš klikom na broj.",
         deleted: "Klaster obrisan",
-        deleteDescription: "Klaster, njegovi test podaci i njihovi rezultati bit će obrisani.",
+        deleteDescription:
+            "Klaster, njegovi test podaci i njihovi rezultati bit će obrisani, a svi bodovi ponovno izračunati.",
         dialog: {
             title: "Novi klaster",
             description: "U zadatku {{problem}}",
@@ -334,6 +335,8 @@ export const managementProblems: Translation<typeof en> = {
             "Dodaj ih jedan po jedan, prenesene ili generirane. Klaster bez test podataka ne može dodijeliti bodove.",
         name: "Test podatak #{{index}}",
         deleted: "Test podatak obrisan",
+        deleteDescription:
+            "Postojeće predaje zadržavaju svoje bodove dok se ponovno ne evaluiraju. Ova radnja se ne može poništiti.",
         uploadedInput: "Preneseni ulaz",
         missingInput: "Nema ulazne datoteke",
         solutionOutput: "Izlaz rješenja",

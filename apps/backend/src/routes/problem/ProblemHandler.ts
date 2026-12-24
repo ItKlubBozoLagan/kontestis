@@ -77,7 +77,11 @@ ProblemHandler.post("/:contest_id", useValidation(ProblemSchema), async (req, re
 ProblemHandler.delete("/:problem_id", async (req, res) => {
     const problem = await extractModifiableProblem(req);
 
-    await Repositories.problems.delete("*", { id: problem.id });
+    await Repositories.transaction(async (repositories) => {
+        await repositories.problems.delete("*", { id: problem.id });
+        await repositories.contest_members.deleteScores(problem.id);
+        await repositories.exam_final_submissions.deleteForProblem(problem.id);
+    });
 
     const clusters = await Repositories.clusters.select("*", {
         problem_id: problem.id,

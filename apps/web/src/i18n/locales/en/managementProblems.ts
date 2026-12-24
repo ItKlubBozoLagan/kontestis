@@ -248,7 +248,8 @@ export const managementProblems = {
         pointsOf: "Points of {{name}}",
         pointsHint: "Click a cluster's points to change them.",
         deleted: "Cluster deleted",
-        deleteDescription: "The cluster, its testcases and their results will be deleted.",
+        deleteDescription:
+            "The cluster, its testcases and their results will be deleted, and all scores recalculated.",
         dialog: {
             title: "New cluster",
             description: "In {{problem}}",
@@ -315,6 +316,8 @@ export const managementProblems = {
             "Add them one by one, uploaded or generated. A cluster without testcases cannot award its points.",
         name: "Testcase #{{index}}",
         deleted: "Testcase deleted",
+        deleteDescription:
+            "Existing submissions keep their score until they are rejudged. This action cannot be undone.",
         uploadedInput: "Uploaded input",
         missingInput: "No input file",
         solutionOutput: "Solution output",
