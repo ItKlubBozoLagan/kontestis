@@ -179,6 +179,9 @@ const TestcaseEditor = ({ testcase }: { testcase: Testcase }) => {
                                             <Trash2 />
                                         </Button>
                                     }
+                                    description={t(
+                                        "managementProblems.testcases.deleteDescription"
+                                    )}
                                     confirmLabel={t("common.delete")}
                                     onConfirm={() =>
                                         remove.mutateAsync(testcase.id).then(() => {

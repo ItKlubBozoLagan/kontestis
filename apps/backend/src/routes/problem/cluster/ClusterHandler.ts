@@ -7,6 +7,7 @@ import { extractCluster } from "../../../extractors/extractCluster";
 import { extractModifiableCluster } from "../../../extractors/extractModifiableCluster";
 import { extractModifiableProblem } from "../../../extractors/extractModifiableProblem";
 import { extractProblem } from "../../../extractors/extractProblem";
+import { deleteCluster, updateCluster } from "../../../lib/scoring";
 import { generateSnowflake } from "../../../lib/snowflake";
 import { assureClusterGeneration } from "../../../lib/testcase";
 import { useValidation } from "../../../middlewares/useValidation";
@@ -150,7 +151,7 @@ ClusterHandler.patch("/:cluster_id", useValidation(ClusterSchema), async (req, r
         updateData.order_number = BigInt(req.body.order_number);
     }
 
-    await Repositories.clusters.update(updateData, { id: cluster.id });
+    await updateCluster(cluster, updateData);
 
     return respond(res, StatusCodes.OK);
 });
@@ -158,25 +159,7 @@ ClusterHandler.patch("/:cluster_id", useValidation(ClusterSchema), async (req, r
 ClusterHandler.delete("/:cluster_id", async (req, res) => {
     const cluster = await extractModifiableCluster(req);
 
-    await Repositories.clusters.delete("*", { id: cluster.id });
-    const testcases = await Repositories.testcases.select("*", {
-        cluster_id: cluster.id,
-    });
-
-    await Repositories.testcases.delete("*", { cluster_id: cluster.id });
-
-    // TODO: Recompute submission score
-    await Repositories.cluster_submissions.delete("*", {
-        cluster_id: cluster.id,
-    });
-
-    await Promise.all(
-        testcases.map((testcase) =>
-            Repositories.testcase_submissions.delete("*", {
-                testcase_id: testcase.id,
-            })
-        )
-    );
+    await deleteCluster(cluster);
 
     return respond(res, StatusCodes.OK);
 });
