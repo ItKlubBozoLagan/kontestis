@@ -1,4 +1,4 @@
-import { KeyRound, LayoutGrid, Moon, Sun, Zap } from "lucide-react";
+import { CodeXml, Library, Moon, Sun } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
@@ -49,7 +49,7 @@ const Fact = ({
     </li>
 );
 
-/** The brand half of the split screen: what Kontestis is, shown rather than described. */
+/** The brand half of the split screen: what Kontestis is, with a demo of a contest. */
 const BrandPanel = () => {
     const { t } = useTranslation();
 
@@ -69,10 +69,9 @@ const BrandPanel = () => {
                     </div>
                     <ArenaDemo />
                 </div>
-                <ul className="text-muted-foreground grid gap-x-8 gap-y-2.5 text-sm xl:grid-cols-3">
-                    <Fact icon={Zap}>{t("auth.brand.facts.verdicts")}</Fact>
-                    <Fact icon={LayoutGrid}>{t("auth.brand.facts.formats")}</Fact>
-                    <Fact icon={KeyRound}>{t("auth.brand.facts.access")}</Fact>
+                <ul className="text-muted-foreground grid gap-x-8 gap-y-2.5 text-sm xl:grid-cols-2">
+                    <Fact icon={Library}>{t("auth.brand.facts.practice")}</Fact>
+                    <Fact icon={CodeXml}>{t("auth.brand.facts.languages")}</Fact>
                 </ul>
             </div>
         </aside>
@@ -96,8 +95,6 @@ const ThemeToggle = () => {
 };
 
 type Props = {
-    /** Small label above the title, for pages that need to say who they are for. */
-    eyebrow?: ReactNode;
     title: ReactNode;
     description?: ReactNode;
     children: ReactNode;
@@ -113,14 +110,7 @@ type Props = {
  * stay put when the keyboard opens. The root is marked `data-full-bleed` so the centred frame
  * it is routed under (`CenteredShell`) steps aside.
  */
-export const AuthLayout = ({
-    eyebrow,
-    title,
-    description,
-    children,
-    footer,
-    showcase = true,
-}: Props) => {
+export const AuthLayout = ({ title, description, children, footer, showcase = true }: Props) => {
     const { t } = useTranslation();
 
     return (
@@ -143,7 +133,6 @@ export const AuthLayout = ({
                 <div className="relative flex flex-1 flex-col px-5 pt-6 pb-12 sm:px-8 lg:justify-center lg:pt-0 lg:pb-24">
                     <div className="animate-rise mx-auto flex w-full max-w-[400px] flex-col gap-6">
                         <div className="flex flex-col gap-1.5">
-                            {eyebrow && <span className="eyebrow">{eyebrow}</span>}
                             <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
                             {description && (
                                 <p className="text-muted-foreground text-[15px] leading-relaxed">
@@ -155,9 +144,12 @@ export const AuthLayout = ({
                         {footer && <div className="text-muted-foreground text-sm">{footer}</div>}
                         {showcase && (
                             <div className="mt-2 flex flex-col gap-4 border-t pt-7 lg:hidden">
-                                <p className="text-muted-foreground text-sm leading-relaxed">
-                                    {t("auth.brand.lead")}
-                                </p>
+                                <div className="flex flex-col gap-1.5">
+                                    <h2 className="font-semibold">{t("auth.brand.headline")}</h2>
+                                    <p className="text-muted-foreground text-sm leading-relaxed">
+                                        {t("auth.brand.lead")}
+                                    </p>
+                                </div>
                                 <ArenaDemo />
                             </div>
                         )}

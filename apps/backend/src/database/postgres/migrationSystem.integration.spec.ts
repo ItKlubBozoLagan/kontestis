@@ -149,4 +149,23 @@ describe("PostgreSQL migration runner", () => {
             ])
         ).rejects.toThrow("differs from the applied migration");
     });
+
+    it("copies Scylla rows without the columns PostgreSQL added later", async () => {
+        const id = 900_000_000_000_000_061n;
+
+        await runPostgresMigrations(Database);
+
+        try {
+            await Database.withTransaction((client) =>
+                Database.bulkUpsert("contests", [{ id, name: "From Scylla" }], client)
+            );
+
+            expect(await Database.selectOneFrom("contests", "*", { id })).toMatchObject({
+                name: "From Scylla",
+                show_ranks_on_leaderboard: true,
+            });
+        } finally {
+            await Database.deleteFrom("contests", "*", { id });
+        }
+    });
 });

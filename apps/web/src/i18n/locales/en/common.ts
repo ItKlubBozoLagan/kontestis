@@ -49,8 +49,8 @@ export const common = {
 
 export const errors = {
     generic: "Something went wrong.",
-    unavailable: "We seem to be experiencing some problems right now. Try again in a moment.",
-    rateLimit: "Slow down! You have been rate limited.",
+    unavailable: "The server can't be reached. Try again in a moment.",
+    rateLimit: "Too many requests. Wait a moment and try again.",
     notFound: "We couldn't find what you were looking for.",
     forbidden: "You don't have access to this.",
     pageCrashed: "This page failed to load.",
@@ -77,8 +77,9 @@ export const nav = {
     copyToken: "Copy token (dev)",
     notifications: {
         label: "Notifications",
-        empty: "You're up to date!",
-        emptyHint: "Contest reminders, answers and announcements from the last two days land here.",
+        empty: "No notifications",
+        emptyHint:
+            "Contest reminders, answers and announcements from the last two days appear here.",
         official: "Official",
         unread: "{{count}} new",
         markRead: "Mark all as read",

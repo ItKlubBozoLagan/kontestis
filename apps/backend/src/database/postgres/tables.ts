@@ -54,6 +54,8 @@ type TableDefinition = {
     primaryKey: string[];
     columns: string[];
     virtualColumns?: string[];
+    /** Columns added after the move from Scylla. The one-time copy leaves them at their default. */
+    postgresOnlyColumns?: string[];
 };
 
 export const tableDefinitions: Record<TableName, TableDefinition> = {
@@ -76,8 +78,10 @@ export const tableDefinitions: Record<TableName, TableDefinition> = {
             "public",
             "require_edu_verification",
             "show_leaderboard_during_contest",
+            "show_ranks_on_leaderboard",
             "start_time",
         ],
+        postgresOnlyColumns: ["show_ranks_on_leaderboard"],
     },
     problems: {
         primaryKey: ["id"],
@@ -246,6 +250,13 @@ export const tableDefinitions: Record<TableName, TableDefinition> = {
             "user_id",
         ],
     },
+};
+
+/** The columns of a table that exist in Scylla too. */
+export const scyllaColumns = (table: TableName) => {
+    const { columns, postgresOnlyColumns = [] } = tableDefinitions[table];
+
+    return columns.filter((column) => !postgresOnlyColumns.includes(column));
 };
 
 export const tableNames = Object.keys(tableDefinitions) as TableName[];

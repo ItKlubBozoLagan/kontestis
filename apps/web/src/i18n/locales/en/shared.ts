@@ -93,13 +93,13 @@ export const joinContest = {
 
 export const thread = {
     you: "You",
-    staff: "Contest staff",
+    jury: "Jury",
     unknown: "Unknown member",
-    placeholder: "Write a message…",
+    message: "Add a message",
+    answer: "Your answer",
     send: "Send",
-    reply: "Reply",
-    empty: "No messages yet.",
-    hint: "Ctrl + Enter to send",
+    empty: "No answer yet.",
+    failed: "The messages couldn't be loaded. The page will keep trying.",
 };
 
 export const activity = {

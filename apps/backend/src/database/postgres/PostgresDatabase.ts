@@ -5,7 +5,7 @@ import { Pool, PoolClient, QueryResult, QueryResultRow, types as pgTypes } from 
 import { Globals } from "../../globals";
 import { Logger } from "../../lib/logger";
 import { EqualityExpression, isEqualityExpression } from "./criteria";
-import { KontestisTables, tableDefinitions, TableName } from "./tables";
+import { KontestisTables, scyllaColumns, tableDefinitions, TableName } from "./tables";
 
 pgTypes.setTypeParser(20, (value) => BigInt(value));
 pgTypes.setTypeParser(1082, (value) => new Date(`${value}T00:00:00.000Z`));
@@ -401,6 +401,7 @@ export class PostgresDatabase {
         return this.withTransaction((client) => this.insertWithRunner(table, object, client));
     }
 
+    /** Writes rows copied from Scylla. */
     async bulkUpsert<Table extends TableName>(
         table: Table,
         objects: Partial<KontestisTables[Table]>[],
@@ -409,7 +410,7 @@ export class PostgresDatabase {
         if (objects.length === 0) return;
 
         const definition = this.definition(table);
-        const { columns } = definition;
+        const columns = scyllaColumns(table);
         const values = objects.flatMap((object) =>
             columns.map((column) => (object as Record<string, unknown>)[column] ?? null)
         );

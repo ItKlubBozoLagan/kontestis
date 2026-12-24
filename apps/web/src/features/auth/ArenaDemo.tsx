@@ -1,8 +1,13 @@
-import { Check, Clock3 } from "lucide-react";
+import { Check, Clock3, Medal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { problemColor, problemLetter, type ProblemStatus } from "@/features/arena/model";
+import {
+    problemLetter,
+    type ProblemStatus,
+    problemStatus,
+    statusText,
+} from "@/features/arena/model";
 import { toneFill, toneSoft, toneText } from "@/features/arena/verdict";
 import { useNow } from "@/hooks/useNow";
 import { formatClock } from "@/lib/clock";
@@ -53,16 +58,18 @@ const RUNS: Run[] = [
 const STEP_MS = [1700, 4200, 1700, 6500];
 const LAST_STEP = STEP_MS.length - 1;
 const SUBMITTED_PROBLEM = 2;
-const MAX_SCORE = 600;
-const ROW_HEIGHT = 30;
+const ROW_HEIGHT = 28;
 const CONTEST_MS = 3 * 60 * 60_000;
 
-/** The other contestants: points per problem, in problem order. */
-const FIELD = [
-    { width: "w-12", scores: [100, 100, 100, 60, 40, 0] },
-    { width: "w-9", scores: [100, 100, 40, 30, 0, 0] },
-    { width: "w-14", scores: [100, 60, 60, 0, 0, 0] },
-    { width: "w-10", scores: [100, 100, 0, 0, 0, 0] },
+/** Points per problem, in problem order; `undefined` is a problem without a submission. */
+type Scores = (number | undefined)[];
+
+/** The other contestants. */
+const FIELD: { width: string; scores: Scores }[] = [
+    { width: "w-12", scores: [100, 100, 100, 60, 40, undefined] },
+    { width: "w-9", scores: [100, 100, 40, 30, 0, undefined] },
+    { width: "w-14", scores: [100, 60, 60, undefined, undefined, undefined] },
+    { width: "w-10", scores: [100, 100, 0, undefined, undefined, undefined] },
 ];
 
 const tileTone: Record<ProblemStatus, string> = {
@@ -201,38 +208,85 @@ const Submission = ({ run, judging }: { run: Run; judging: boolean }) => {
     );
 };
 
-const Standings = ({ mine }: { mine: number }) => {
+const placeTone = ["text-gold", "text-silver", "text-bronze"];
+
+const columns = {
+    gridTemplateColumns: "38px minmax(60px, 1.6fr) repeat(6, minmax(0, 1fr)) 48px",
+};
+
+/** The results table at a small size. Rows are placed by hand so they can glide past each other. */
+const Standings = ({ mine }: { mine: number | undefined }) => {
     const { t } = useTranslation();
     const rows = [
         ...FIELD.map((row, index) => ({ ...row, key: index, own: false })),
-        { width: "", scores: [100, 100, mine, 0, 0, 0], key: FIELD.length, own: true },
-    ].map((row) => ({ ...row, total: row.scores.reduce((sum, score) => sum + score, 0) }));
+        {
+            width: "",
+            scores: [100, 100, mine, 0, undefined, undefined],
+            key: FIELD.length,
+            own: true,
+        },
+    ].map((row) => ({
+        ...row,
+        total: row.scores.reduce<number>((sum, score) => sum + (score ?? 0), 0),
+    }));
     // ties go to the field, so the viewer only climbs by actually scoring more
     const order = [...rows].sort((a, b) => b.total - a.total || Number(a.own) - Number(b.own));
 
     return (
-        <ol className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
-            {rows.map((row) => {
-                const place = order.indexOf(row);
-
-                return (
-                    <li
-                        key={row.key}
-                        className={cn(
-                            "absolute inset-x-0 flex items-center gap-2 rounded-md px-2 text-xs transition-transform duration-700 ease-out",
-                            row.own && "bg-accent/70"
-                        )}
-                        style={{
-                            height: ROW_HEIGHT - 4,
-                            transform: `translateY(${place * ROW_HEIGHT}px)`,
-                        }}
+        <div className="overflow-hidden border-t text-xs">
+            <div
+                className="bg-muted text-muted-foreground grid h-6 items-center border-b text-[11px]"
+                style={columns}
+            >
+                <span className="pr-2 text-right">{t("contests.leaderboard.rank")}</span>
+                <span className="truncate">{t("contests.leaderboard.contestant")}</span>
+                {rows[0].scores.map((_, index) => (
+                    <span
+                        key={index}
+                        className="text-foreground text-center font-mono font-semibold"
                     >
-                        <span className="text-muted-foreground w-3 font-mono tabular-nums">
-                            {place + 1}
-                        </span>
-                        <span className="flex w-16 shrink-0 items-center">
+                        {problemLetter(index)}
+                    </span>
+                ))}
+                <span className="pr-3 text-right">{t("contests.leaderboard.total")}</span>
+            </div>
+            <ol className="relative" style={{ height: rows.length * ROW_HEIGHT }}>
+                {rows.map((row) => {
+                    const place = 1 + rows.filter((other) => other.total > row.total).length;
+                    const podium = place <= 3;
+                    const position = order.indexOf(row);
+
+                    return (
+                        <li
+                            key={row.key}
+                            className={cn(
+                                "absolute inset-x-0 grid items-center font-mono tabular-nums transition-transform duration-700 ease-out",
+                                row.own
+                                    ? "bg-accent z-10 shadow-[inset_3px_0_0_0_var(--primary)]"
+                                    : "bg-card",
+                                position < rows.length - 1 && "border-b"
+                            )}
+                            style={{
+                                ...columns,
+                                height: ROW_HEIGHT,
+                                transform: `translateY(${position * ROW_HEIGHT}px)`,
+                            }}
+                        >
+                            <span
+                                className={cn(
+                                    "flex items-center justify-end gap-1 pr-2",
+                                    podium
+                                        ? cn("font-semibold", placeTone[place - 1])
+                                        : "text-muted-foreground"
+                                )}
+                            >
+                                {podium && <Medal className="size-3 shrink-0" />}
+                                {place}
+                            </span>
                             {row.own ? (
-                                <span className="font-semibold">{t("auth.brand.demo.you")}</span>
+                                <span className="font-sans font-semibold">
+                                    {t("auth.brand.demo.you")}
+                                </span>
                             ) : (
                                 <span
                                     className={cn(
@@ -241,26 +295,28 @@ const Standings = ({ mine }: { mine: number }) => {
                                     )}
                                 />
                             )}
-                        </span>
-                        <span className="bg-muted flex h-2 min-w-0 flex-1 overflow-hidden rounded-full">
                             {row.scores.map((score, index) => (
                                 <span
                                     key={index}
-                                    className="h-full transition-[width] duration-700"
-                                    style={{
-                                        width: `${(score / MAX_SCORE) * 100}%`,
-                                        background: problemColor(index),
-                                    }}
-                                />
+                                    className={cn(
+                                        "text-center",
+                                        score === undefined
+                                            ? "text-muted-foreground/60"
+                                            : cn(
+                                                  "font-semibold",
+                                                  statusText[problemStatus(score, 100)]
+                                              )
+                                    )}
+                                >
+                                    {score ?? "–"}
+                                </span>
                             ))}
-                        </span>
-                        <span className="w-7 text-right font-mono font-semibold tabular-nums">
-                            {row.total}
-                        </span>
-                    </li>
-                );
-            })}
-        </ol>
+                            <span className="pr-3 text-right font-semibold">{row.total}</span>
+                        </li>
+                    );
+                })}
+            </ol>
+        </div>
     );
 };
 
@@ -320,9 +376,9 @@ export const ArenaDemo = ({ className }: { className?: string }) => {
                     <span className="eyebrow">{t("auth.brand.demo.submission")}</span>
                     <Submission key={step} run={run} judging={judging} />
                 </div>
-                <div className="hidden flex-col gap-2 p-3.5 xl:flex">
-                    <span className="eyebrow">{t("auth.brand.demo.standings")}</span>
-                    <Standings mine={banked ?? 0} />
+                <div className="hidden flex-col gap-2 pt-3.5 xl:flex">
+                    <span className="eyebrow px-3.5">{t("auth.brand.demo.standings")}</span>
+                    <Standings mine={banked} />
                 </div>
             </div>
         </div>

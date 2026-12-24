@@ -42,14 +42,5 @@ export const statusVar: Record<ProblemStatus, string> = {
     full: "var(--ok)",
 };
 
-/**
- * One stable hue per problem of a contest, used wherever several problems are drawn together
- * (stacked standings bars). Picked to stay distinguishable in both themes.
- */
-const PROBLEM_HUES = [212, 152, 38, 282, 338, 178, 62, 250, 14, 120, 310, 196];
-
-export const problemColor = (index: number) =>
-    `oklch(0.72 0.15 ${PROBLEM_HUES[index % PROBLEM_HUES.length]})`;
-
 export const scoreRatio = (score: number | null | undefined, max: number) =>
     max > 0 ? Math.max(0, Math.min(1, (score ?? 0) / max)) : 0;

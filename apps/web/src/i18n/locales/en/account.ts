@@ -23,7 +23,7 @@ export const account = {
         averageHint: "across finished contests",
     },
     ladder: {
-        title: "Rating journey",
+        title: "Ranks",
         here: "You are here",
         next: "Next",
         toGo: "{{points}} to go",
@@ -49,7 +49,7 @@ export const account = {
         steady: "No change",
         peak: "Peak",
         low: "Low",
-        empty: "No rating history yet. Official contests will draw this line.",
+        empty: "No rating history yet. Your rating changes after official contests.",
     },
     activity: {
         activeDays: "Active days",

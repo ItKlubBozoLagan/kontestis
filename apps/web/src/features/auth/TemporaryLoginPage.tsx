@@ -48,7 +48,6 @@ export const TemporaryLoginPage = () => {
 
     return (
         <AuthLayout
-            eyebrow={t("auth.temporary.eyebrow")}
             title={t("auth.temporary.title")}
             description={t("auth.temporary.subtitle")}
             showcase={false}

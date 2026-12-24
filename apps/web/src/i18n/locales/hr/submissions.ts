@@ -4,7 +4,7 @@ import type { submissions as en } from "../en/submissions";
 export const submissions: Translation<typeof en> = {
     backToWorkspace: "{{problem}} · predaje",
     by: "predao/la: {{name}}",
-    empty: "Još nema poslanih rješenja :(",
+    empty: "Još nema poslanih rješenja.",
     title: "Rješenje #{{id}}",
     table: {
         user: "Korisnik",

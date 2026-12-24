@@ -1,11 +1,10 @@
 export const auth = {
     brand: {
-        headline: "Programming contests, judged while you watch.",
-        lead: "Kontestis runs contests and exams for schools, universities and clubs. Every submission is tested within seconds, test case by test case.",
+        headline: "Programming contests and exams",
+        lead: "You submit your code, and Kontestis checks it on test cases and scores it. Schools and clubs can organise their own contests and exams here.",
         facts: {
-            verdicts: "A verdict for every test case, the moment it is judged",
-            formats: "Contests, exams and a practice archive in one place",
-            access: "Sign in with Google, AAI@EduHr or a contest-day account",
+            practice: "Problems from past contests are available for practice.",
+            languages: "Supported languages: C, C++, Python, Java and others.",
         },
         demo: {
             contest: "Round 3",
@@ -17,7 +16,6 @@ export const auth = {
     },
     login: {
         title: "Log in",
-        subtitle: "Good to see you again.",
         withEmail: "or with email",
         submit: "Log in",
         noAccount: "New to Kontestis?",
@@ -40,18 +38,17 @@ export const auth = {
         hint: "No password needed: your account is created the first time you sign in.",
     },
     contestDay: {
-        title: "Here for a contest?",
+        title: "Contest account",
         description: "Log in with the username your organiser gave you",
     },
     register: {
         title: "Create your account",
-        subtitle: "One account for contests, exams and practice.",
         fullName: "Full name",
         fullNamePlaceholder: "Ada Lovelace",
         passwordHint: "At least {{count}} characters.",
         submit: "Create account",
         confirmHint: "We will email you a link to confirm your address.",
-        withSso: "or skip the form",
+        withSso: "or sign in with",
         haveAccount: "Already have an account?",
         login: "Log in",
         errors: {
@@ -59,7 +56,6 @@ export const auth = {
         },
     },
     temporary: {
-        eyebrow: "Contest day",
         title: "Contest login",
         subtitle: "Type the username and password you got from your organiser.",
         username: "Username",
@@ -67,7 +63,7 @@ export const auth = {
         back: "I have a regular account",
         invalid: "That username and password do not match.",
         invalidHint:
-            "Check capital letters and look-alike characters (0 and O, 1 and l). Still stuck? Ask your organiser.",
+            "Check capital letters and look-alike characters (0 and O, 1 and l). If it still doesn't work, ask your organiser.",
     },
     validation: {
         email: "Enter a valid email address.",

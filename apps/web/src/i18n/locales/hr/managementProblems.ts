@@ -3,7 +3,7 @@ import type { managementProblems as en } from "../en/managementProblems";
 
 const statementTemplate = `## Opis
 
-Ispričaj priču i precizno reci što treba izračunati.
+Opiši zadatak i točno navedi što treba izračunati.
 
 ## Ulaz
 

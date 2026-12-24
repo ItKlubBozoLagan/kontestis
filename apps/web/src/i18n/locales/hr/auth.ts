@@ -3,12 +3,11 @@ import type { auth as enAuth } from "../en/auth";
 
 export const auth: Translation<typeof enAuth> = {
     brand: {
-        headline: "Natjecanja iz programiranja, ocijenjena dok gledaš.",
-        lead: "Kontestis vodi natjecanja i ispite za škole, fakultete i klubove. Svako se rješenje testira u nekoliko sekundi, test primjer po test primjer.",
+        headline: "Natjecanja i ispiti iz programiranja",
+        lead: "Predaješ svoj kod, a Kontestis ga provjerava na test primjerima i boduje. Škole i klubovi ovdje mogu organizirati vlastita natjecanja i ispite.",
         facts: {
-            verdicts: "Rezultat za svaki test primjer, čim je ocijenjen",
-            formats: "Natjecanja, ispiti i arhiva zadataka za vježbu na jednom mjestu",
-            access: "Prijava Googleom, AAI@EduHr-om ili računom za natjecanje",
+            practice: "Zadaci s prošlih natjecanja dostupni su za vježbu.",
+            languages: "Podržani jezici: C, C++, Python, Java i drugi.",
         },
         demo: {
             contest: "Kolo 3",
@@ -20,7 +19,6 @@ export const auth: Translation<typeof enAuth> = {
     },
     login: {
         title: "Prijava",
-        subtitle: "Lijepo te je opet vidjeti.",
         withEmail: "ili e-mailom",
         submit: "Prijavi se",
         noAccount: "Prvi put na Kontestisu?",
@@ -44,18 +42,17 @@ export const auth: Translation<typeof enAuth> = {
         hint: "Lozinka ti ne treba: račun se otvara sam pri prvoj prijavi.",
     },
     contestDay: {
-        title: "Na natjecanju si?",
+        title: "Račun za natjecanje",
         description: "Prijavi se korisničkim imenom koje ti je dao organizator",
     },
     register: {
         title: "Otvori račun",
-        subtitle: "Jedan račun za natjecanja, ispite i vježbu.",
         fullName: "Ime i prezime",
         fullNamePlaceholder: "Ana Anić",
         passwordHint: "Najmanje {{count}} znaka.",
         submit: "Otvori račun",
         confirmHint: "Poslat ćemo ti e-mail s poveznicom za potvrdu adrese.",
-        withSso: "ili preskoči obrazac",
+        withSso: "ili se prijavi putem",
         haveAccount: "Već imaš račun?",
         login: "Prijavi se",
         errors: {
@@ -63,7 +60,6 @@ export const auth: Translation<typeof enAuth> = {
         },
     },
     temporary: {
-        eyebrow: "Dan natjecanja",
         title: "Prijava na natjecanje",
         subtitle: "Upiši korisničko ime i lozinku koje ti je dao organizator.",
         username: "Korisničko ime",
@@ -71,7 +67,7 @@ export const auth: Translation<typeof enAuth> = {
         back: "Imam običan račun",
         invalid: "Korisničko ime i lozinka se ne podudaraju.",
         invalidHint:
-            "Provjeri velika slova i slične znakove (0 i O, 1 i l). I dalje ne ide? Javi se organizatoru.",
+            "Provjeri velika slova i slične znakove (0 i O, 1 i l). Ako i dalje ne radi, javi se organizatoru.",
     },
     validation: {
         email: "Upiši ispravnu e-mail adresu.",

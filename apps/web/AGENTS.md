@@ -60,12 +60,20 @@ backend (`apps/backend`) and is not part of `docker-compose.yml`; run it next to
   same `RunDetails` backs the standalone `/submission/:id` page. Submissions being judged are
   tracked arena-wide (`runs.ts` + `RunWatcher`), not per page: the verdict refreshes scores and
   standings and is announced even after the contestant has moved to another problem.
+  Results are drawn by `StandingsTable`, shared with the organiser's `StandingsBoard`: fixed
+  column widths (long names truncate, spare width goes to the problem columns), with place, name
+  and total pinned while the problem columns scroll. `standingsMaxWidth` stops a contest with few
+  problems from being stretched. Do not show e-mail domains next to names in standings or on the
+  organiser's overview. Searches by name use `matchesSearch` (`features/organisations/model`),
+  which ignores case and diacritics.
 - `src/features/<area>/` contains the other pages; page files export a named component matching
   the router's `page(..., "Name")` entry.
 - `src/components/common` — page building blocks (`Section`, `DataTable`, `Ring`, `EmptyState`,
   `ErrorView`, `ConfirmDialog`, `PermissionsDialog`, `CopyButton`, `AsyncBoundary`).
-  `components/badges` — score/verdict/rank/tag badges. `components/contest` — join dialog and
-  thread chat. `components/code` — editor and language lists. Markdown is rendered by the
+  `components/badges` — score/verdict/rank/tag badges; where a row has no room for every tag of a
+  problem use `TagList` (rating, two topics, "+n"). `components/contest` — join dialog and
+  `ThreadMessages`, the message stream of a contest question (arena inbox and jury inbox).
+  `components/code` — editor and language lists. Markdown is rendered by the
   statement reader, `features/arena/Statement`.
 - `src/lib` — pure helpers (`format.ts` for dates/durations in Croatian time, `contest.ts` for
   phases/sorting, `clock.ts` for countdowns and `useContestPhase`, `permissions.ts` mirroring
@@ -99,6 +107,10 @@ glance — and everything else is graphite. Keep new screens inside this vocabul
   raised surface. Lists are a `.panel` with `divide-y` rows, each row a real `<Link>` with
   `hover:bg-muted/50` and a trailing chevron. Avoid nested cards and heavy header bars.
   `.dot-grid` is the hero backdrop, `.kbd` renders a key hint.
+- **Messages** (questions to the jury) are a stream, not a chat: the question opens the panel,
+  every message is a full-width row under it with the author left and the time right, and jury
+  rows carry a "Jury" label plus a faint tint. No bubbles, no sides, no inner scroll box — the
+  pane scrolls — and the reply is an ordinary labelled form below.
 - **Status shapes**: `Ring` for "how much of this is done", a 2–3px bar for progress along a row,
   a filled rounded square with a letter for a contest problem (`problemLetter`), a pulsing dot
   (`animate-breathe`) for live. Never let colour carry meaning alone: testcase cells are solid
@@ -117,11 +129,15 @@ glance — and everything else is graphite. Keep new screens inside this vocabul
   the Croatian layout) as plain keys, and honours the viewer's "single-key shortcuts" switch.
   Anything opened without a trigger element (palette, run inspector) must put focus back where
   it was on close. Unstyled controls get a 2px focus ring from the base layer.
-- **Density**: full-bleed, independently scrolling panes for work surfaces (arena, standings);
+- **Density**: full-bleed, independently scrolling panes for work surfaces (the arena);
   a `PageFrame` column (`max-w-[920px]`–`[1120px]` content) for reading and lists. Every page
   must work at 375px wide without horizontal page scroll. On very low viewports (the `short:`
   variant, max-height 520px: landscape phones, 200–400% zoom) the shell stops being a fixed
   frame and the document scrolls.
+- **Filters** that can grow without limit (topics) are a button with a searchable list
+  (`features/problems/TopicFilter`), not a row of chips. Only what is picked shows as chips, on the
+  line below the filter row together with the result count and the reset, so the row itself never
+  moves.
 
 ## Conventions
 
@@ -137,6 +153,11 @@ glance — and everything else is graphite. Keep new screens inside this vocabul
   `src/i18n/locales/{en,hr}/<feature>.ts`; English defines the shape, Croatian is typed with
   `Translation<typeof en>`. Shared vocabulary (verdicts, ranks, permissions, phases, languages)
   lives in `shared.ts`.
+- Copy is plain and factual: say what a thing is or does, the way you would tell a colleague. No
+  slogans, pep talk, jokes or metaphors, no promises about speed, and no code names
+  ("arena", "workspace") in labels. An empty state says what is missing and, if useful, what to do;
+  a subtitle that only repeats the title is left out. Croatian is written from the meaning, not
+  translated word by word, and addresses the reader as "ti".
 - Dates in contest context are shown with `formatDateTime` (Europe/Zagreb), relative times with
   date-fns and `useDateLocale()`.
 - Formatting: 4 spaces, double quotes, 100 columns (shadcn files in `components/ui` keep their

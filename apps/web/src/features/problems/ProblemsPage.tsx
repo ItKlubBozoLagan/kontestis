@@ -1,12 +1,12 @@
 import type { ProblemSummary } from "@kontestis/models";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Check, ChevronRight, Search, X } from "lucide-react";
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import { problemQueries } from "@/api/problems";
-import { TagBadge } from "@/components/badges/TagBadge";
+import { TagList } from "@/components/badges/TagList";
 import { Ring } from "@/components/common/Ring";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,8 +19,10 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { problemStatus, scoreRatio, statusText, statusVar } from "@/features/arena/model";
+import { PickedTopics, TopicFilter } from "@/features/problems/TopicFilter";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { formatDate } from "@/lib/format";
+import { ratingOf, topicsOf } from "@/lib/tags";
 import { cn } from "@/lib/utils";
 
 type Status = "all" | "todo" | "started" | "solved";
@@ -28,13 +30,6 @@ type Difficulty = "any" | "easy" | "medium" | "hard";
 
 const isSolved = (problem: ProblemSummary) =>
     problem.best_score !== null && problem.score > 0 && problem.best_score >= problem.score;
-
-/** `*1400` style tags carry the problem's rating. */
-const ratingOf = (problem: ProblemSummary) => {
-    const tag = problem.tags.find((it) => /^\*\d+$/.test(it));
-
-    return tag ? Number(tag.slice(1)) : undefined;
-};
 
 const inDifficulty = (rating: number | undefined, difficulty: Difficulty) => {
     if (difficulty === "any") return true;
@@ -73,21 +68,12 @@ export const ProblemsPage = () => {
     const { data: problems } = useSuspenseQuery(problemQueries.summaries());
     const [status, setStatus] = useState<Status>("all");
     const [difficulty, setDifficulty] = useState<Difficulty>("any");
-    const [topic, setTopic] = useState<string | null>(null);
+    const [topics, setTopics] = useState<string[]>([]);
+    const topicsButton = useRef<HTMLButtonElement>(null);
     const [search, setSearch] = useState("");
     const query = useDeferredValue(search).trim().toLowerCase();
 
     usePageTitle(t("problems.page.title"));
-
-    const topics = useMemo(() => {
-        const counts = new Map<string, number>();
-
-        for (const problem of problems)
-            for (const tag of problem.tags)
-                if (!tag.startsWith("*")) counts.set(tag, (counts.get(tag) ?? 0) + 1);
-
-        return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => tag);
-    }, [problems]);
 
     const stats = useMemo(
         () => ({
@@ -98,16 +84,24 @@ export const ProblemsPage = () => {
         [problems]
     );
 
-    const { groups, count } = useMemo(() => {
+    const { groups, count, topicCounts } = useMemo(() => {
         const filtered = problems.filter(
             (problem) =>
                 matchesStatus(problem, status) &&
-                inDifficulty(ratingOf(problem), difficulty) &&
-                (!topic || problem.tags.includes(topic)) &&
+                inDifficulty(ratingOf(problem.tags), difficulty) &&
+                topics.every((topic) => problem.tags.includes(topic)) &&
                 (!query ||
                     problem.title.toLowerCase().includes(query) ||
                     problem.contest_name.toLowerCase().includes(query))
         );
+        // every topic is listed, also the ones the current filters leave without problems
+        const topicCounts = new Map(
+            problems.flatMap((problem) => topicsOf(problem.tags)).map((topic) => [topic, 0])
+        );
+
+        for (const topic of filtered.flatMap((problem) => topicsOf(problem.tags)))
+            topicCounts.set(topic, topicCounts.get(topic)! + 1);
+
         const byContest = new Map<string, Group>();
 
         for (const problem of filtered) {
@@ -129,10 +123,10 @@ export const ProblemsPage = () => {
         for (const group of groups)
             group.problems.sort((a, b) => a.score - b.score || a.title.localeCompare(b.title));
 
-        return { groups, count: filtered.length };
-    }, [problems, status, difficulty, topic, query]);
+        return { groups, count: filtered.length, topicCounts };
+    }, [problems, status, difficulty, topics, query]);
 
-    const filtering = status !== "all" || difficulty !== "any" || topic !== null || query !== "";
+    const filtering = status !== "all" || difficulty !== "any" || topics.length > 0 || query !== "";
 
     return (
         <div className="mx-auto flex w-full max-w-[920px] flex-col gap-6">
@@ -169,7 +163,7 @@ export const ProblemsPage = () => {
 
             <div className="flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative w-full sm:w-64">
+                    <div className="relative w-full lg:w-auto lg:flex-1">
                         <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-4 -translate-y-1/2" />
                         <Input
                             value={search}
@@ -192,65 +186,59 @@ export const ProblemsPage = () => {
                             </ToggleGroupItem>
                         ))}
                     </ToggleGroup>
-                    <Select
-                        value={difficulty}
-                        onValueChange={(value) => setDifficulty(value as Difficulty)}
-                    >
-                        <SelectTrigger
-                            size="sm"
-                            className="bg-card"
-                            aria-label={t("archive.difficulty.label")}
+                    <div className="flex items-center gap-2">
+                        <Select
+                            value={difficulty}
+                            onValueChange={(value) => setDifficulty(value as Difficulty)}
                         >
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {(["any", "easy", "medium", "hard"] as const).map((value) => (
-                                <SelectItem key={value} value={value}>
-                                    {t(`archive.difficulty.${value}`)}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                            <SelectTrigger
+                                size="sm"
+                                className="bg-card"
+                                aria-label={t("archive.difficulty.label")}
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {(["any", "easy", "medium", "hard"] as const).map((value) => (
+                                    <SelectItem key={value} value={value}>
+                                        {t(`archive.difficulty.${value}`)}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        {topicCounts.size > 0 && (
+                            <TopicFilter
+                                ref={topicsButton}
+                                counts={topicCounts}
+                                picked={topics}
+                                onChange={setTopics}
+                            />
+                        )}
+                    </div>
+                </div>
+                <div className="flex min-h-7 flex-wrap items-center gap-1.5">
+                    <span className="text-muted-foreground mr-1.5 pl-1 text-xs tabular-nums">
+                        {t("archive.count", { count })}
+                    </span>
+                    <PickedTopics picked={topics} onChange={setTopics} trigger={topicsButton} />
                     {filtering && (
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="text-muted-foreground h-8"
+                            className="text-muted-foreground h-7 text-xs"
                             onClick={() => {
                                 setStatus("all");
                                 setDifficulty("any");
-                                setTopic(null);
+                                setTopics([]);
                                 setSearch("");
+                                topicsButton.current?.focus();
                             }}
                         >
-                            <X />
+                            <X className="size-3.5" />
                             {t("archive.reset")}
                         </Button>
                     )}
-                    <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                        {t("archive.count", { count })}
-                    </span>
                 </div>
-                {topics.length > 0 && (
-                    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-                        {topics.map((tag) => (
-                            <button
-                                key={tag}
-                                type="button"
-                                aria-pressed={topic === tag}
-                                onClick={() => setTopic(topic === tag ? null : tag)}
-                                className={cn(
-                                    "focus-visible:ring-ring h-7 shrink-0 rounded-full border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2",
-                                    topic === tag
-                                        ? "border-primary bg-primary text-primary-foreground"
-                                        : "bg-card text-muted-foreground hover:text-foreground hover:border-input"
-                                )}
-                            >
-                                {tag}
-                            </button>
-                        ))}
-                    </div>
-                )}
             </div>
 
             {groups.length === 0 && (
@@ -318,11 +306,11 @@ export const ProblemsPage = () => {
                                             <span className="min-w-0 flex-1 truncate font-medium">
                                                 {problem.title}
                                             </span>
-                                            <span className="hidden shrink-0 flex-wrap justify-end gap-1 md:flex">
-                                                {[...problem.tags].sort().map((tag) => (
-                                                    <TagBadge key={tag} tag={tag} />
-                                                ))}
-                                            </span>
+                                            <TagList
+                                                tags={problem.tags}
+                                                first={topics}
+                                                className="hidden shrink-0 md:flex"
+                                            />
                                             <span className="w-20 shrink-0 text-right font-mono text-sm tabular-nums">
                                                 <span
                                                     className={cn(

@@ -314,13 +314,7 @@ export const FinishedOverview = ({ contest }: { contest: Contest }) => {
                     <FirstSolves solves={solves} start={start} />
                 </div>
             </div>
-            <StandingsBoard
-                contestId={contest.id}
-                rows={rows}
-                tallies={tallies}
-                maxScore={maxScore}
-                final
-            />
+            <StandingsBoard contest={contest} problems={problems} rows={rows} final />
             <FoldedSettings contest={contest} />
         </div>
     );

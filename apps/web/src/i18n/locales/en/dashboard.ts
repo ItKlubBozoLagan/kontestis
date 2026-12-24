@@ -9,6 +9,6 @@ export const dashboard = {
     },
     practice: {
         all: "All problems",
-        fallback: "Browse problems from past contests and keep practising.",
+        fallback: "No unsolved problems from past contests.",
     },
 };

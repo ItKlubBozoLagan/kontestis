@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 import { contestQueries } from "@/api/contests";
+import { RankDot } from "@/components/badges/RankDot";
 import { Ring } from "@/components/common/Ring";
 import { Button } from "@/components/ui/button";
 import type { StandingRow } from "@/features/arena/standings";
@@ -25,7 +26,6 @@ import {
 import { useOverviewData } from "@/features/management/overview/useOverviewData";
 import { PhaseClock, Vital, vitalNumber, VitalStrip } from "@/features/management/overview/Vitals";
 import { useContestAccess } from "@/hooks/useContestAccess";
-import { rankFromElo } from "@/lib/rank";
 
 const SHOWN_REGISTERED = 6;
 
@@ -93,15 +93,8 @@ const Registered = ({ contestId, rows }: { contestId: bigint; rows: StandingRow[
                             key={row.id.toString()}
                             className="flex items-center gap-2.5 px-2 py-1.5 text-sm"
                         >
-                            <span
-                                className="size-2 shrink-0 rounded-full"
-                                style={{ background: rankFromElo(row.elo).color }}
-                                title={`${t(`ranks.${rankFromElo(row.elo).name}`)} · ${row.elo}`}
-                            />
+                            {row.elo !== undefined && <RankDot elo={row.elo} />}
                             <span className="min-w-0 flex-1 truncate">{row.full_name}</span>
-                            <span className="text-muted-foreground max-w-32 shrink-0 truncate text-xs">
-                                {row.edu_mail_domain ?? row.email_domain}
-                            </span>
                         </li>
                     ))}
                     {hidden > 0 && (

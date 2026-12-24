@@ -153,7 +153,9 @@ export const SettingsForm = ({ contest, className }: { contest: Contest; classNa
             <ContestForm
                 key={`${contest.name}-${contest.start_time.getTime()}-${contest.duration_seconds}-${
                     contest.public
-                }-${contest.official}-${contest.exam}-${contest.show_leaderboard_during_contest}`}
+                }-${contest.official}-${contest.exam}-${contest.show_leaderboard_during_contest}-${
+                    contest.show_ranks_on_leaderboard
+                }`}
                 mode="edit"
                 contest={contest}
                 canSetExam={organisationId !== "1" || contest.exam}

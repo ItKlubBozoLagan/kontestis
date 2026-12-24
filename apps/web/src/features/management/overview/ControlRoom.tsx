@@ -27,7 +27,7 @@ const QUESTIONS_INTERVAL = 15_000;
  * click to stay current. The full standings and the rarely needed settings follow below.
  */
 export const ControlRoom = ({ contest }: { contest: Contest }) => {
-    const { members, problems, rows, maxScore } = useOverviewData(contest, true);
+    const { members, problems, rows } = useOverviewData(contest, true);
     const { can } = useContestAccess(contest);
     const canViewQuestions = can(ContestMemberPermissions.VIEW_QUESTIONS);
     const { data: threads } = useQuery({
@@ -72,15 +72,10 @@ export const ControlRoom = ({ contest }: { contest: Contest }) => {
                         pending={submissions.isPending}
                         exam={contest.exam}
                     />
-                    <Leaders rows={rows} problems={problems} maxScore={maxScore} />
+                    <Leaders rows={rows} showRanks={contest.show_ranks_on_leaderboard} />
                 </div>
             </div>
-            <StandingsBoard
-                contestId={contest.id}
-                rows={rows}
-                tallies={tallies}
-                maxScore={maxScore}
-            />
+            <StandingsBoard contest={contest} problems={problems} rows={rows} />
             <FoldedSettings contest={contest} />
         </div>
     );

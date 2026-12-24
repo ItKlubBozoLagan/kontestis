@@ -1,6 +1,6 @@
 export const admin = {
     title: "Administration",
-    description: "The whole site: its health, everyone on it and everything they run.",
+    description: "Users, contests, organisations and server status.",
     forbidden: "Only site administrators can access this area.",
     routes: {
         overview: "Overview",
@@ -200,7 +200,7 @@ export const admin = {
         confirmDescription: "Check the wording: it cannot be changed or recalled afterwards.",
         confirm: "Send to everyone",
         pushed: "Alert sent",
-        recent: "Out now",
+        recent: "Active alerts",
         empty: "No alerts in the last two days.",
         readOnly: "You can see the alerts that are out, but not send new ones.",
     },

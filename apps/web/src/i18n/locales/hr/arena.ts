@@ -2,7 +2,7 @@ import type { Translation } from "../../types";
 import type { arena as en } from "../en/arena";
 
 export const arena: Translation<typeof en> = {
-    tile: "{{letter}}. {{title}} — {{score}} od {{max}} bodova, {{status}}",
+    tile: "{{letter}}. {{title}}, {{score}} od {{max}} bodova, {{status}}",
     status: {
         unattempted: "nije pokušano",
         zero: "još bez bodova",
@@ -22,7 +22,7 @@ export const arena: Translation<typeof en> = {
         finished: "Završeno",
     },
     moments: {
-        started: "Natjecanje je počelo — sretno!",
+        started: "Natjecanje je počelo.",
         left_one: "Još {{count}} minuta",
         left_few: "Još {{count}} minute",
         left_other: "Još {{count}} minuta",
@@ -37,8 +37,7 @@ export const arena: Translation<typeof en> = {
         ofContestants_few: "od {{count}} natjecatelja",
         ofContestants_other: "od {{count}} natjecatelja",
         ask: "Postavi pitanje žiriju",
-        stayHere:
-            "Ostavi ovu stranicu otvorenom — zadaci će se pojaviti sami čim natjecanje počne.",
+        stayHere: "Stranica se sama osvježava, ne moraš je ponovno učitavati.",
     },
     reader: {
         title: "Postavke čitanja",
@@ -55,21 +54,20 @@ export const arena: Translation<typeof en> = {
         received_one: "Učitan {{count}} redak, {{language}}",
         received_few: "Učitana {{count}} retka, {{language}}",
         received_other: "Učitano {{count}} redaka, {{language}}",
-        sent: "{{title}}: predano — ocjenjuje se",
+        sent: "{{title}}: predano. Ocjenjivanje je u tijeku.",
         upload: "Učitaj datoteku",
         outputOnlyHint: "Ovo je zadatak samo s izlazom: pošalji sam izlaz, ne program.",
         registerFirst: "Nisi prijavljen. Tvoje se predaje ocjenjuju, ali se ne računaju u poretku.",
-        registerExam:
-            "Prijavi se na ispit prije predaje — samo prijavljeni sudionici mogu predati rad na ocjenjivanje.",
+        registerExam: "Nisi prijavljen. Tijekom ispita predavati mogu samo prijavljeni sudionici.",
         ready: "Spremno za predaju",
         lines_one: "{{count}} redak",
         lines_few: "{{count}} retka",
         lines_other: "{{count}} redaka",
-        practice: "Vježba — natjecanje je završilo pa ova predaja ne mijenja poredak.",
+        practice: "Natjecanje je završilo pa tvoje predaje ne mijenjaju poredak.",
     },
     runs: {
         title: "Tvoje predaje",
-        empty: "Još nema predaja. Rezultati će se pojaviti ovdje, uživo.",
+        empty: "Još nema predaja.",
         showAll: "Prikaži svih {{count}}",
         details: "Detalji",
         announce: "{{verdict}}: {{score}} od {{max}} bodova",
@@ -77,7 +75,7 @@ export const arena: Translation<typeof en> = {
         matrix: "Svi test primjeri",
         resubmit: "Uredi i ponovno predaj",
         openPage: "Otvori kao stranicu",
-        compileHint: "Kôd se nije preveo — otvori detalje za ispis prevoditelja.",
+        compileHint: "Kôd se nije preveo. Otvori detalje za ispis prevoditelja.",
     },
     standings: {
         contestants_one: "{{count}} natjecatelj",
@@ -93,9 +91,10 @@ export const arena: Translation<typeof en> = {
         moreNew_few: "i još {{count}} nove obavijesti",
         moreNew_other: "i još {{count}} novih obavijesti",
         gotIt: "U redu",
-        pick: "Odaberi pitanje za prikaz razgovora.",
+        pick: "Odaberi pitanje da ga pročitaš.",
         noQuestions:
             "Još nema ničega. Ovdje se pojavljuju obavijesti žirija te tvoja pitanja i odgovori na njih.",
+        new: "Novo",
         unread: "Nepročitano",
     },
 };

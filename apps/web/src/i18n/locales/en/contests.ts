@@ -38,7 +38,7 @@ export const contests = {
         total: "Total",
         disabled: "The leaderboard is currently hidden.",
         notStarted: "The leaderboard will appear once the contest starts.",
-        empty: "Surprisingly empty here.",
+        empty: "No contestants yet.",
         showAll: "Show staff",
         rank: "#",
     },
@@ -62,7 +62,7 @@ export const contests = {
     },
     questions: {
         title: "Questions",
-        ask: "Ask a question…",
+        ask: "Ask a question",
         send: "Ask",
         waiting: "Waiting for response",
         answered: "Answered",

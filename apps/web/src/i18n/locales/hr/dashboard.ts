@@ -12,6 +12,6 @@ export const dashboard: Translation<typeof en> = {
     },
     practice: {
         all: "Svi zadaci",
-        fallback: "Pregledaj zadatke iz prošlih natjecanja i nastavi vježbati.",
+        fallback: "Nema neriješenih zadataka s prošlih natjecanja.",
     },
 };

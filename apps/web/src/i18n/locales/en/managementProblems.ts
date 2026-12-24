@@ -1,6 +1,6 @@
 const statementTemplate = `## Description
 
-Tell the story and say precisely what has to be computed.
+Describe the problem and state exactly what has to be computed.
 
 ## Input
 

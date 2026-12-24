@@ -3,29 +3,46 @@ import { formatDistanceToNowStrict } from "date-fns";
 import {
     ArrowLeft,
     CheckCircle2,
+    ChevronRight,
     Clock3,
     Megaphone,
     MessageCircleQuestion,
-    Send,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { useCreateQuestion } from "@/api/contests";
-import { ThreadChat } from "@/components/contest/ThreadChat";
+import { ThreadMessages } from "@/components/contest/ThreadMessages";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useArena } from "@/features/arena/context";
 import { awaitsAnswer, useInbox } from "@/features/arena/useInbox";
 import { useDateLocale } from "@/hooks/useDateLocale";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { formatDateTime } from "@/lib/format";
 import { snowflakeTime } from "@/lib/snowflake";
 import { cn } from "@/lib/utils";
 import { useSeenStore } from "@/stores/seen";
 
 const emptyNote =
     "text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-sm";
+
+/** "5 minutes ago", with the exact time on hover. */
+const Ago = ({ at }: { at: Date }) => {
+    const locale = useDateLocale();
+
+    return (
+        <time
+            dateTime={at.toISOString()}
+            title={formatDateTime(at)}
+            className="text-muted-foreground text-xs"
+        >
+            {formatDistanceToNowStrict(at, { addSuffix: true, locale })}
+        </time>
+    );
+};
 
 const Announcements = ({
     announcements,
@@ -36,7 +53,6 @@ const Announcements = ({
     fresh: Set<string>;
 }) => {
     const { t } = useTranslation();
-    const locale = useDateLocale();
 
     return (
         <section className="flex flex-col gap-2.5">
@@ -50,69 +66,72 @@ const Announcements = ({
             {announcements.length === 0 ? (
                 <p className={emptyNote}>{t("contests.announcements.empty")}</p>
             ) : (
-                <ol className="flex flex-col gap-2" aria-live="polite">
-                    {announcements.map((announcement) => (
-                        <li
-                            key={announcement.id.toString()}
-                            className={cn(
-                                "bg-card rounded-lg border px-3 py-2.5",
-                                fresh.has(announcement.id.toString()) &&
-                                    "border-partial/50 bg-partial/8"
-                            )}
-                        >
-                            <p className="text-sm break-words whitespace-pre-line">
-                                {announcement.message}
-                            </p>
-                            <time
-                                className="text-muted-foreground mt-1 block text-xs"
-                                dateTime={snowflakeTime(announcement.id).toISOString()}
+                <ol className="panel divide-y overflow-hidden" aria-live="polite">
+                    {announcements.map((announcement) => {
+                        const isNew = fresh.has(announcement.id.toString());
+
+                        return (
+                            <li
+                                key={announcement.id.toString()}
+                                className={cn(
+                                    "flex flex-col gap-1 px-4 py-3",
+                                    isNew && "shadow-[inset_3px_0_0_0_var(--partial)]"
+                                )}
                             >
-                                {formatDistanceToNowStrict(snowflakeTime(announcement.id), {
-                                    addSuffix: true,
-                                    locale,
-                                })}
-                            </time>
-                        </li>
-                    ))}
+                                <p className="text-sm break-words whitespace-pre-line">
+                                    {announcement.message}
+                                </p>
+                                <span className="flex items-center gap-2 text-xs">
+                                    {isNew && (
+                                        <span className="text-partial font-medium">
+                                            {t("arena.inbox.new")}
+                                        </span>
+                                    )}
+                                    <Ago at={snowflakeTime(announcement.id)} />
+                                </span>
+                            </li>
+                        );
+                    })}
                 </ol>
             )}
         </section>
     );
 };
 
-const QuestionComposer = ({ contestId, base }: { contestId: bigint; base: string }) => {
+const QuestionForm = ({ contestId, base }: { contestId: bigint; base: string }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const create = useCreateQuestion(contestId);
     const [question, setQuestion] = useState("");
+    const field = useId();
 
     const ask = () => {
         const text = question.trim();
 
-        if (!text) return;
+        if (!text || create.isPending) return;
 
+        // cleared right away, so that a second Ctrl+Enter finds nothing to send
+        setQuestion("");
         create.mutate(text, {
-            onSuccess: (created) => {
-                setQuestion("");
-                navigate(`${base}/thread/${created.id}`);
-            },
+            onSuccess: (created) => navigate(`${base}/thread/${created.id}`),
+            onError: () => setQuestion((current) => current || text),
         });
     };
 
     return (
         <form
-            className="bg-card focus-within:ring-ring/50 flex flex-col rounded-lg border focus-within:ring-2"
+            className="flex flex-col gap-2"
             onSubmit={(event) => {
                 event.preventDefault();
                 ask();
             }}
         >
+            <Label htmlFor={field}>{t("contests.questions.ask")}</Label>
             <Textarea
+                id={field}
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
-                placeholder={t("contests.questions.ask")}
-                aria-label={t("contests.questions.ask")}
-                className="min-h-16 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
+                className="bg-card max-h-80 min-h-20 resize-y"
                 onKeyDown={(event) => {
                     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
                         event.preventDefault();
@@ -120,17 +139,14 @@ const QuestionComposer = ({ contestId, base }: { contestId: bigint; base: string
                     }
                 }}
             />
-            <div className="flex justify-end p-1.5">
-                <Button
-                    type="submit"
-                    size="sm"
-                    className="h-7"
-                    disabled={create.isPending || !question.trim()}
-                >
-                    <Send />
-                    {t("contests.questions.send")}
-                </Button>
-            </div>
+            <Button
+                type="submit"
+                size="sm"
+                className="self-end"
+                disabled={create.isPending || !question.trim()}
+            >
+                {t("contests.questions.send")}
+            </Button>
         </form>
     );
 };
@@ -155,32 +171,40 @@ const ThreadLink = ({
             to={`${base}/thread/${thread.id}`}
             aria-current={active ? "page" : undefined}
             className={cn(
-                "bg-card hover:bg-muted/60 focus-visible:ring-ring flex flex-col gap-1 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-2",
-                active && "border-primary/60 bg-accent/60"
+                "hover:bg-muted/50 focus-visible:ring-ring flex items-center gap-2 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset",
+                active && "bg-accent/60 hover:bg-accent/60 shadow-[inset_3px_0_0_0_var(--primary)]"
             )}
         >
-            <span className={cn("line-clamp-2 text-sm break-words", unread && "font-semibold")}>
-                {thread.question}
-            </span>
-            <span className="flex items-center justify-between gap-3 text-xs">
-                <span
-                    className={cn("flex items-center gap-1", waiting ? "text-partial" : "text-ok")}
-                >
-                    <StatusIcon className="size-3.5" />
-                    {waiting ? t("contests.questions.waiting") : t("contests.questions.answered")}
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className={cn("line-clamp-2 text-sm break-words", unread && "font-semibold")}>
+                    {thread.question}
                 </span>
-                {unread && (
+                <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs">
                     <span
-                        className="bg-primary size-2 rounded-full"
-                        aria-label={t("arena.inbox.unread")}
-                    />
-                )}
+                        className={cn(
+                            "flex items-center gap-1",
+                            waiting ? "text-partial" : "text-ok"
+                        )}
+                    >
+                        <StatusIcon className="size-3.5" />
+                        {t(waiting ? "contests.questions.waiting" : "contests.questions.answered")}
+                        {unread && (
+                            <span
+                                role="img"
+                                className="bg-primary ml-1 size-2 rounded-full"
+                                aria-label={t("arena.inbox.unread")}
+                            />
+                        )}
+                    </span>
+                    <Ago at={thread.last_message_at ?? snowflakeTime(thread.id)} />
+                </span>
             </span>
+            <ChevronRight className="text-muted-foreground size-4 shrink-0 lg:hidden" />
         </Link>
     );
 };
 
-/** Right pane: the open conversation, or a hint about what to do when nothing is open. */
+/** Right pane: the open question, or a hint about what to do when nothing is open. */
 const ThreadPane = ({
     thread,
     missing,
@@ -215,7 +239,7 @@ const ThreadPane = ({
         );
 
     return (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
+        <div className="flex w-full max-w-3xl flex-col gap-3">
             <Link
                 to={`${base}/inbox`}
                 className="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1.5 text-sm lg:hidden"
@@ -223,11 +247,11 @@ const ThreadPane = ({
                 <ArrowLeft className="size-4" />
                 {t("arena.tabs.inbox")}
             </Link>
-            <ThreadChat
+            <ThreadMessages
                 key={thread.id.toString()}
                 contestId={contestId}
                 thread={thread}
-                perspective={isOwner || !canAnswer ? "participant" : "staff"}
+                perspective={isOwner ? "participant" : "staff"}
                 canReply={isOwner || canAnswer}
             />
         </div>
@@ -308,7 +332,7 @@ export const ArenaInbox = () => {
                             )}
                         </h2>
                         {access.isRegistered && phase === "running" && (
-                            <QuestionComposer contestId={contest.id} base={base} />
+                            <QuestionForm contestId={contest.id} base={base} />
                         )}
                         {access.isRegistered && phase !== "running" && (
                             <p className="text-muted-foreground text-xs">
@@ -318,7 +342,7 @@ export const ArenaInbox = () => {
                         {inbox.threads.length === 0 ? (
                             <p className={emptyNote}>{t("contests.questions.empty")}</p>
                         ) : (
-                            <ol className="flex flex-col gap-1.5">
+                            <ol className="panel divide-y overflow-hidden">
                                 {inbox.threads.map((it) => (
                                     <li key={it.id.toString()}>
                                         <ThreadLink
