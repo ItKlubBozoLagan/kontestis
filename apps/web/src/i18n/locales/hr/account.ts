@@ -28,7 +28,7 @@ export const account: Translation<typeof en> = {
         averageHint: "na završenim natjecanjima",
     },
     ladder: {
-        title: "Put kroz rangove",
+        title: "Rangovi",
         here: "Ovdje si",
         next: "Sljedeći",
         toGo: "još {{points}}",
@@ -54,7 +54,7 @@ export const account: Translation<typeof en> = {
         steady: "Bez promjene",
         peak: "Najviši",
         low: "Najniži",
-        empty: "Još nema povijesti rejtinga. Ovu će liniju iscrtati službena natjecanja.",
+        empty: "Još nema povijesti rejtinga. Rejting se mijenja nakon službenih natjecanja.",
     },
     activity: {
         activeDays: "Aktivni dani",
@@ -64,7 +64,7 @@ export const account: Translation<typeof en> = {
     contests: {
         title: "Tvoja natjecanja",
         all: "Sva natjecanja",
-        empty: "U ovoj organizaciji još nemaš nijedno natjecanje iza sebe.",
+        empty: "U ovoj organizaciji još nisi sudjelovao ni na jednom natjecanju.",
         browse: "Pregledaj natjecanja",
         staff: "Organizator",
         registered: "Prijavljen",

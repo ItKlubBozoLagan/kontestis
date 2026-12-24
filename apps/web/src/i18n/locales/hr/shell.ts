@@ -4,12 +4,12 @@ import type { shell as en } from "../en/shell";
 export const shell: Translation<typeof en> = {
     skip: "Preskoči na sadržaj",
     live: {
-        running: "{{name}} je u tijeku — natrag u arenu",
+        running: "{{name}} je u tijeku. Natrag na natjecanje",
         starting: "{{name}} uskoro počinje",
     },
     offline: {
         title: "Nema veze s internetom.",
-        hint: "Skice su spremljene u ovom pregledniku — sve se nastavlja čim se veza vrati.",
+        hint: "Skice su spremljene u ovom pregledniku. Možeš nastaviti kad se veza vrati.",
     },
     palette: {
         title: "Naredbena paleta",

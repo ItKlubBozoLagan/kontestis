@@ -1,5 +1,5 @@
 export const arena = {
-    tile: "{{letter}}. {{title}} — {{score}} of {{max}} points, {{status}}",
+    tile: "{{letter}}. {{title}}, {{score}} of {{max}} points, {{status}}",
     status: {
         unattempted: "not attempted",
         zero: "no points yet",
@@ -19,7 +19,7 @@ export const arena = {
         finished: "Finished",
     },
     moments: {
-        started: "The contest has started — good luck!",
+        started: "The contest has started.",
         left_one: "{{count}} minute left",
         left_other: "{{count}} minutes left",
         over: "Time is up. The contest is over.",
@@ -32,7 +32,7 @@ export const arena = {
         ofContestants_one: "of {{count}} contestant",
         ofContestants_other: "of {{count}} contestants",
         ask: "Ask the jury a question",
-        stayHere: "Keep this page open — the problems appear by themselves the second it starts.",
+        stayHere: "This page updates by itself, you don't need to reload it.",
     },
     reader: {
         title: "Reading settings",
@@ -48,21 +48,21 @@ export const arena = {
         write: "Write here",
         received_one: "Loaded {{count}} line of {{language}}",
         received_other: "Loaded {{count}} lines of {{language}}",
-        sent: "{{title}}: submitted — it is being judged",
+        sent: "{{title}}: submitted. It is being judged.",
         upload: "Upload a file",
         outputOnlyHint: "This is an output-only problem: submit the output itself, not a program.",
         registerFirst:
             "You are not registered. Your submissions are judged, but they won't count in the standings.",
         registerExam:
-            "Register for this exam before you submit — only registered participants can hand in work to be graded.",
+            "You are not registered. Only registered participants can submit during the exam.",
         ready: "Ready to submit",
         lines_one: "{{count}} line",
         lines_other: "{{count}} lines",
-        practice: "Practice mode — the contest is over, so this won't change the standings.",
+        practice: "The contest is over, so your submissions don't change the standings.",
     },
     runs: {
         title: "Your submissions",
-        empty: "Nothing submitted yet. Your results will show up here, live.",
+        empty: "No submissions yet.",
         showAll: "Show all {{count}}",
         details: "Details",
         announce: "{{verdict}}: {{score}} of {{max}} points",
@@ -70,7 +70,7 @@ export const arena = {
         matrix: "Every testcase",
         resubmit: "Edit & resubmit",
         openPage: "Open as page",
-        compileHint: "It didn't compile — open the details to see the compiler output.",
+        compileHint: "It didn't compile. Open the details to see the compiler output.",
     },
     standings: {
         contestants_one: "{{count}} contestant",
@@ -84,9 +84,10 @@ export const arena = {
         moreNew_one: "and {{count}} more new announcement",
         moreNew_other: "and {{count}} more new announcements",
         gotIt: "Got it",
-        pick: "Pick a question to read the conversation.",
+        pick: "Pick a question to read it.",
         noQuestions:
             "Nothing to read yet. Announcements from the jury appear here, and so will your questions and their answers.",
+        new: "New",
         unread: "Unread",
     },
 };

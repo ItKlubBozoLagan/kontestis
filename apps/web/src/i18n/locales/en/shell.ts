@@ -1,12 +1,12 @@
 export const shell = {
     skip: "Skip to content",
     live: {
-        running: "{{name}} is running — back to the arena",
+        running: "{{name}} is running. Back to the contest",
         starting: "{{name}} starts soon",
     },
     offline: {
         title: "You are offline.",
-        hint: "Your drafts are saved in this browser — everything resumes when the connection is back.",
+        hint: "Your drafts are saved in this browser. You can continue when the connection is back.",
     },
     palette: {
         title: "Command palette",
@@ -39,7 +39,7 @@ export const shell = {
         arena: "In a contest",
         palette: "Command palette",
         search: "Search",
-        help: "This cheat sheet",
+        help: "This list of shortcuts",
         paste: "Paste a solution (anywhere)",
         submit: "Submit",
         nextProblem: "Next problem",

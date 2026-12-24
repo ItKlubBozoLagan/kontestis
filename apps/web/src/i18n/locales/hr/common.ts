@@ -52,8 +52,8 @@ export const common: Translation<typeof enCommon> = {
 
 export const errors: Translation<typeof enErrors> = {
     generic: "Nešto je pošlo po krivu.",
-    unavailable: "Naši sustavi trenutno ne funkcioniraju kako bi trebali. Pokušaj ponovno uskoro.",
-    rateLimit: "Uspori! Prebrzo šalješ zahtjeve.",
+    unavailable: "Poslužitelj nije dostupan. Pokušaj ponovno malo kasnije.",
+    rateLimit: "Previše zahtjeva. Pričekaj malo pa pokušaj ponovno.",
     notFound: "Nismo pronašli ono što tražiš.",
     forbidden: "Nemaš pristup ovome.",
     pageCrashed: "Stranica se nije uspjela učitati.",
@@ -80,7 +80,7 @@ export const nav: Translation<typeof enNav> = {
     copyToken: "Kopiraj token (dev)",
     notifications: {
         label: "Obavijesti",
-        empty: "Sve si pročitao!",
+        empty: "Nema obavijesti",
         emptyHint:
             "Ovdje stižu podsjetnici na natjecanja, odgovori i obavijesti iz zadnja dva dana.",
         official: "Službeno",

@@ -11,12 +11,11 @@ import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 
-import { ThreadChat } from "@/components/contest/ThreadChat";
+import { ThreadMessages } from "@/components/contest/ThreadMessages";
 import { Button } from "@/components/ui/button";
 import { Waited } from "@/features/management/questions/QuestionList";
 import type { QueueRow } from "@/features/management/questions/queue";
-import { askedAt, lastActivity } from "@/features/management/shared/questions";
-import { formatDateTime } from "@/lib/format";
+import { lastActivity } from "@/features/management/shared/questions";
 import { cn } from "@/lib/utils";
 import { useSeenStore } from "@/stores/seen";
 
@@ -198,28 +197,13 @@ export const Conversation = ({
                 <ArrowLeft className="size-4" />
                 {t("management.questions.back")}
             </Link>
-            <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">
-                <div className="flex min-w-0 flex-col">
-                    <span className="eyebrow">{t("management.questions.askedBy")}</span>
-                    <h2 className="truncate text-lg leading-tight font-semibold tracking-tight">
-                        {author}
-                    </h2>
-                </div>
-                <div className="flex items-center gap-3">
-                    <time
-                        dateTime={askedAt(thread).toISOString()}
-                        className="text-muted-foreground font-mono text-xs tabular-nums"
-                    >
-                        {formatDateTime(askedAt(thread))}
-                    </time>
-                    <Status row={row} live={live} />
-                </div>
-            </header>
-            <ThreadChat
+            <ThreadMessages
                 key={thread.id.toString()}
                 contestId={contestId}
                 thread={thread}
                 perspective="staff"
+                asker={author}
+                status={<Status row={row} live={live} />}
                 canReply={canReply}
             />
             {notMember && (

@@ -6,14 +6,14 @@ import { PoolClient } from "pg";
 import { Globals } from "../../globals";
 import { Logger } from "../../lib/logger";
 import { Database, initLegacyDatabase, LegacyDatabase } from "../Database";
-import { KontestisTables, tableDefinitions, TableName, tableNames } from "./tables";
+import { KontestisTables, scyllaColumns, tableDefinitions, TableName, tableNames } from "./tables";
 
 // Scyllo stores the zero-based index, so 53 means migration 0054 has run.
 const LATEST_SCYLLA_MIGRATION = 53;
 const MIGRATION_LOCK_ID = 4_936_759_210;
 
 const sourceColumns = (table: TableName) => [
-    ...tableDefinitions[table].columns,
+    ...scyllaColumns(table),
     ...(tableDefinitions[table].virtualColumns ?? []),
 ];
 

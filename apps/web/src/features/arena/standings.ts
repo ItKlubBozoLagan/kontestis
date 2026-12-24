@@ -24,6 +24,12 @@ export const rankMembers = (members: ContestMemberWithInfo[]): StandingRow[] => 
 };
 
 /**
+ * How wide the results table may get. Past this the problem columns only drift apart, so a
+ * contest with few problems gets a narrower table instead of a stretched one.
+ */
+export const standingsMaxWidth = (problems: number) => Math.max(640, 440 + problems * 128);
+
+/**
  * FLIP animation for a reordering list: children carrying `data-flip-key` glide from their old
  * position to the new one when `signature` (the order) changes. Makes an overtake on a live
  * leaderboard visible instead of rows silently swapping.

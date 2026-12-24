@@ -117,7 +117,6 @@ const Focus = ({
         return (
             <section className="panel dot-grid flex flex-col items-start gap-4 p-6 sm:p-8">
                 <div className="flex flex-col gap-1.5">
-                    <span className="eyebrow">{t("home.focus.quiet")}</span>
                     <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                         {t("home.focus.quietTitle")}
                     </h2>
@@ -458,8 +457,7 @@ export const DashboardPage = () => {
     const focus = live[0] ?? upcoming[0];
     const others = [...live, ...upcoming].filter((contest) => contest !== focus).slice(0, 4);
     const hour = new Date(now).getHours();
-    const greeting =
-        hour < 5 ? "night" : hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+    const greeting = hour < 5 || hour >= 18 ? "evening" : hour < 12 ? "morning" : "afternoon";
 
     return (
         <div className="animate-rise mx-auto flex w-full max-w-[1040px] flex-col gap-6">

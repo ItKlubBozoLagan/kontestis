@@ -7,7 +7,7 @@ export const organisations = {
     },
     select: {
         title: "Choose an organisation",
-        description: "Contests, problems and ratings live inside an organisation.",
+        description: "Contests, problems and ratings belong to an organisation.",
         signedInAs: "Signed in as {{name}}",
         search: "Search organisations…",
         create: "Create organisation",

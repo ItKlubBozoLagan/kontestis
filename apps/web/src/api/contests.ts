@@ -88,6 +88,7 @@ export type ContestFormValues = {
     official: boolean;
     exam: boolean;
     show_leaderboard: boolean;
+    show_ranks: boolean;
     past_contest?: boolean;
 };
 

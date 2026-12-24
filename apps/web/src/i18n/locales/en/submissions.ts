@@ -1,7 +1,7 @@
 export const submissions = {
     backToWorkspace: "{{problem}} · submissions",
     by: "by {{name}}",
-    empty: "No submissions yet :(",
+    empty: "No submissions yet.",
     title: "Submission #{{id}}",
     table: {
         user: "User",

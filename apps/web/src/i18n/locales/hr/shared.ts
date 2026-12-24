@@ -89,13 +89,13 @@ export const joinContest: Translation<typeof en.joinContest> = {
 
 export const thread: Translation<typeof en.thread> = {
     you: "Ti",
-    staff: "Organizatori",
+    jury: "Žiri",
     unknown: "Nepoznati član",
-    placeholder: "Napiši poruku…",
+    message: "Dodaj poruku",
+    answer: "Tvoj odgovor",
     send: "Pošalji",
-    reply: "Odgovori",
-    empty: "Još nema poruka.",
-    hint: "Ctrl + Enter za slanje",
+    empty: "Još nema odgovora.",
+    failed: "Poruke se nisu učitale. Stranica će pokušati ponovno.",
 };
 
 export const activity: Translation<typeof en.activity> = {

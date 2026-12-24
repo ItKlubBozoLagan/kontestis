@@ -173,7 +173,8 @@ export const QuestionsPage = () => {
             <div
                 ref={pane}
                 className={cn(
-                    "min-h-0 flex-col lg:flex lg:overflow-y-auto",
+                    // the outset keeps focus rings of the reply form inside the clipped pane
+                    "min-h-0 flex-col lg:-m-1 lg:flex lg:overflow-y-auto lg:p-1",
                     threadId ? "flex" : "hidden"
                 )}
             >

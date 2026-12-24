@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Contest } from "@kontestis/models";
-import { ChartNoAxesColumn, Globe, GraduationCap, History, Trophy } from "lucide-react";
+import { ChartNoAxesColumn, Globe, GraduationCap, History, Medal, Trophy } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { type Control, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -30,7 +30,7 @@ export const toDateTimeLocal = (date: Date) => {
 
 const HOUR = 3_600_000;
 const MIN_DURATION = 10 * 60;
-const MAX_DURATION = 7 * 24 * 60 * 60;
+const MAX_DURATION = 30 * 24 * 60 * 60;
 
 /** One-click lengths, in minutes: the usual lesson, round and final. */
 const PRESETS = [90, 120, 180, 300];
@@ -59,10 +59,11 @@ type Fields = {
     official: boolean;
     exam: boolean;
     show_leaderboard: boolean;
+    show_ranks: boolean;
     past_contest: boolean;
 };
 
-type Flag = "public" | "official" | "exam" | "show_leaderboard" | "past_contest";
+type Flag = "public" | "official" | "exam" | "show_leaderboard" | "show_ranks" | "past_contest";
 
 const durationOf = (hours: string | number, minutes: string | number) =>
     Number(hours) * 3600 + Number(minutes) * 60;
@@ -145,6 +146,9 @@ export const ContestForm = ({
 }: Props) => {
     const { t } = useTranslation();
 
+    // the input has no seconds, so it is compared with what it was filled with, not with the date
+    const savedStart = contest && toDateTimeLocal(contest.start_time);
+
     const schema = z
         .object({
             name: z.string().trim().min(1, t("management.contestForm.nameRequired")),
@@ -155,6 +159,7 @@ export const ContestForm = ({
             official: z.boolean(),
             exam: z.boolean(),
             show_leaderboard: z.boolean(),
+            show_ranks: z.boolean(),
             past_contest: z.boolean(),
         })
         .superRefine((values, context) => {
@@ -176,7 +181,7 @@ export const ContestForm = ({
                     message: t("errors.generic"),
                 });
 
-            const changed = !contest || start !== contest.start_time.getTime();
+            const changed = values.start_time !== savedStart;
 
             if (changed && !values.past_contest && start <= Date.now())
                 context.addIssue({
@@ -190,13 +195,14 @@ export const ContestForm = ({
         resolver: zodResolver(schema),
         defaultValues: {
             name: contest?.name ?? "",
-            start_time: toDateTimeLocal(contest?.start_time ?? defaultStart()),
+            start_time: savedStart ?? toDateTimeLocal(defaultStart()),
             hours: contest ? Math.floor(contest.duration_seconds / 3600) : 3,
             minutes: contest ? Math.floor((contest.duration_seconds % 3600) / 60) : 0,
             public: contest?.public ?? false,
             official: contest?.official ?? false,
             exam: contest?.exam ?? false,
             show_leaderboard: contest?.show_leaderboard_during_contest ?? true,
+            show_ranks: contest?.show_ranks_on_leaderboard ?? true,
             past_contest: false,
         },
     });
@@ -204,12 +210,16 @@ export const ContestForm = ({
     const submit = form.handleSubmit((values) =>
         onSubmit({
             name: values.name,
-            start_time_millis: new Date(values.start_time).getTime(),
+            start_time_millis:
+                contest && values.start_time === savedStart
+                    ? contest.start_time.getTime()
+                    : new Date(values.start_time).getTime(),
             duration_seconds: values.hours * 3600 + values.minutes * 60,
             public: values.public,
             official: values.official,
             exam: values.exam,
             show_leaderboard: values.show_leaderboard,
+            show_ranks: values.show_ranks,
             ...(mode === "create" ? { past_contest: values.past_contest } : {}),
         })
     );
@@ -238,6 +248,13 @@ export const ContestForm = ({
             icon: ChartNoAxesColumn,
             label: t("management.contestForm.showLeaderboard"),
             hint: t("management.contestForm.showLeaderboardHint"),
+            show: true,
+        },
+        {
+            name: "show_ranks",
+            icon: Medal,
+            label: t("management.contestForm.showRanks"),
+            hint: t("management.contestForm.showRanksHint"),
             show: true,
         },
         {

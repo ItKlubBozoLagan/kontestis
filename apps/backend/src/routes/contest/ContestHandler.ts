@@ -37,7 +37,7 @@ import {
     mustHaveContestPermission,
     mustHaveCurrentOrganisationPermission,
 } from "../../preconditions/hasPermission";
-import { Repositories } from "../../repositories/Repositories";
+import { ContestLeaderboardRow, Repositories } from "../../repositories/Repositories";
 import { randomSequence } from "../../utils/random";
 import { R } from "../../utils/remeda";
 import { respond } from "../../utils/response";
@@ -57,6 +57,8 @@ const ContestSchema = Type.Object({
         maximum: 30 * 24 * 60 * 60,
     }),
     show_leaderboard: Type.Boolean({ default: true }),
+    // optional, because the legacy frontend saves contests without it
+    show_ranks: Type.Optional(Type.Boolean()),
     public: Type.Boolean(),
     official: Type.Boolean(),
     exam: Type.Boolean(),
@@ -207,7 +209,8 @@ ContestHandler.post("/", useValidation(ContestSchema), async (req, res) => {
         exam: req.body.exam,
         join_code: randomSequence(8),
         require_edu_verification: false,
-        show_leaderboard_during_contest: true,
+        show_leaderboard_during_contest: req.body.show_leaderboard,
+        show_ranks_on_leaderboard: req.body.show_ranks ?? true,
     };
 
     await Promise.all([
@@ -311,6 +314,7 @@ ContestHandler.patch("/:contest_id", useValidation(ContestSchema), async (req, r
             official: req.body.official,
             exam: req.body.exam,
             show_leaderboard_during_contest: req.body.show_leaderboard,
+            show_ranks_on_leaderboard: req.body.show_ranks,
         },
         { id: contest.id }
     );
@@ -416,6 +420,29 @@ const bestSubmissionTimes = (submissionIds: Record<string, string>) => {
     };
 };
 
+const toLeaderboardEntry = (
+    {
+        user_full_name,
+        user_email,
+        user_permissions: _,
+        edu_full_name,
+        edu_email,
+        organisation_elo,
+        best_submission_ids,
+        ...member
+    }: ContestLeaderboardRow,
+    contest: Contest,
+    showRanks: boolean
+) => ({
+    ...member,
+    ...(showRanks ? { elo: organisation_elo ?? DEFAULT_ELO } : {}),
+    full_name: (contest.require_edu_verification && edu_full_name) || user_full_name!,
+    email_domain: user_email!.split("@").at(-1),
+    edu_mail_domain: edu_email?.split("@").at(-1),
+    score: member.score ?? {},
+    ...bestSubmissionTimes(best_submission_ids),
+});
+
 const LeaderboardQuerySchema = Type.Object({
     show_all_users: Type.Optional(Type.Union([Type.Literal("true"), Type.Literal("false")])),
 });
@@ -452,13 +479,17 @@ ContestHandler.get(
         )
             throw new SafeError(StatusCodes.INTERNAL_SERVER_ERROR);
 
-        const showAll =
-            req.query.show_all_users === "true" &&
+        const wantsAll = req.query.show_all_users === "true";
+        // every open leaderboard polls this route, so permissions are only looked up when they matter
+        const isStaff =
+            (wantsAll || !contest.show_ranks_on_leaderboard) &&
             (await requestHasContestPermission(
                 req,
                 ContestMemberPermissions.VIEW_PRIVATE,
                 contest.id
             ).catch(() => false));
+        const showAll = wantsAll && isStaff;
+        const showRanks = contest.show_ranks_on_leaderboard || isStaff;
 
         const contestMembers = joinedMembers.filter(
             (member) =>
@@ -473,27 +504,7 @@ ContestHandler.get(
         return respond(
             res,
             StatusCodes.OK,
-            contestMembers.map(
-                ({
-                    user_full_name,
-                    user_email,
-                    user_permissions: _,
-                    edu_full_name,
-                    edu_email,
-                    organisation_elo,
-                    best_submission_ids,
-                    ...member
-                }) => ({
-                    ...member,
-                    elo: organisation_elo ?? DEFAULT_ELO,
-                    full_name:
-                        (contest.require_edu_verification && edu_full_name) || user_full_name!,
-                    email_domain: user_email!.split("@").at(-1),
-                    edu_mail_domain: edu_email?.split("@").at(-1),
-                    score: member.score ?? {},
-                    ...bestSubmissionTimes(best_submission_ids),
-                })
-            )
+            contestMembers.map((member) => toLeaderboardEntry(member, contest, showRanks))
         );
     }
 );

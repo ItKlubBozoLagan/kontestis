@@ -3,7 +3,7 @@ import type { admin as en } from "../en/admin";
 
 export const admin: Translation<typeof en> = {
     title: "Administracija",
-    description: "Cijeli sustav: kako radi, tko ga koristi i što se na njemu održava.",
+    description: "Korisnici, natjecanja, organizacije i stanje poslužitelja.",
     forbidden: "Ovom dijelu mogu pristupiti samo administratori sustava.",
     routes: {
         overview: "Pregled",

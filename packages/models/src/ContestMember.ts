@@ -20,7 +20,8 @@ export type ContestMemberWithInfo = ContestMember & {
     full_name: string;
     email_domain: string;
     edu_mail_domain?: string;
-    elo: number;
+    /** Absent for contestants when the contest doesn't show ranks on its leaderboard. */
+    elo?: number;
     /**
      * Per problem, the time of the earliest submission that reached the member's best score while
      * the contest was running. Problems without a score above 0 are absent. Only the leaderboard

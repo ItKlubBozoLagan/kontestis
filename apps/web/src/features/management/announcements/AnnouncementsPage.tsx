@@ -84,14 +84,9 @@ const Composer = ({
                 <span className="bg-partial/12 text-partial flex size-9 shrink-0 items-center justify-center rounded-lg">
                     <Megaphone className="size-4" />
                 </span>
-                <div className="flex min-w-0 flex-col">
-                    <h2 className="text-[15px] leading-tight font-semibold">
-                        {t("management.announcements.new")}
-                    </h2>
-                    <p className="text-muted-foreground text-xs">
-                        {t("management.announcements.newHint")}
-                    </p>
-                </div>
+                <h2 className="min-w-0 text-[15px] leading-tight font-semibold">
+                    {t("management.announcements.new")}
+                </h2>
             </header>
             <div className="p-4">
                 <Textarea

@@ -3,7 +3,6 @@ import type { archive as enArchive, home as enHome, season as enSeason } from ".
 
 export const home: Translation<typeof enHome> = {
     greeting: {
-        night: "Još si budan, {{name}}?",
         morning: "Dobro jutro, {{name}}",
         afternoon: "Dobar dan, {{name}}",
         evening: "Dobra večer, {{name}}",
@@ -11,18 +10,17 @@ export const home: Translation<typeof enHome> = {
     focus: {
         live: "Upravo traje",
         next: "Sljedeće na redu",
-        enter: "Uđi u arenu",
-        workspace: "Otvori radni prostor",
+        enter: "Uđi u natjecanje",
+        workspace: "Upravljaj natjecanjem",
         score: "tvoji bodovi: {{points}}",
-        briefing: "Otvori pregled",
-        quiet: "Ništa na rasporedu",
-        quietTitle: "Dobar dan za vježbu",
+        briefing: "Otvori natjecanje",
+        quietTitle: "Nema zakazanih natjecanja",
         quietHint:
-            "Trenutno nema natjecanja u tijeku ni nadolazećih. Nastavi gdje si stao, pregledaj arhivu ili se pridruži natjecanju kodom.",
-        resume: "Nastavi {{title}}",
+            "Možeš rješavati zadatke s prošlih natjecanja ili se kodom pridružiti natjecanju.",
+        resume: "Riješi {{title}}",
         archive: "Arhiva zadataka",
     },
-    also: "Još na kalendaru",
+    also: "Ostala natjecanja",
     recent: "Nedavna natjecanja",
     stats: {
         rating: "Rejting",
@@ -36,7 +34,7 @@ export const home: Translation<typeof enHome> = {
         submissions_other: "od {{count}} predaja",
     },
     practice: {
-        title: "Nastavi gdje si stao",
+        title: "Neriješeni zadaci",
     },
 };
 
@@ -79,5 +77,12 @@ export const archive: Translation<typeof enArchive> = {
         easy: "Lagani (ispod 1300)",
         medium: "Srednji (1300–1700)",
         hard: "Teški (1800+)",
+    },
+    topics: {
+        label: "Teme",
+        search: "Traži teme…",
+        empty: "Nema takvih tema.",
+        picked: "Teme, odabrano: {{count}}",
+        remove: "Ukloni temu {{topic}}",
     },
 };

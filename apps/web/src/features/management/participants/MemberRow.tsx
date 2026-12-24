@@ -7,6 +7,7 @@ import { ClipboardCheck, KeyRound, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
+import { RankDot } from "@/components/badges/RankDot";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { PermissionsDialog } from "@/components/common/PermissionsDialog";
 import { Button } from "@/components/ui/button";
@@ -81,7 +82,7 @@ export const MemberRow = ({
     actions: MemberActions;
 }) => {
     const { t } = useTranslation();
-    const rank = rankFromElo(member.elo);
+    const rank = member.elo === undefined ? undefined : rankFromElo(member.elo);
     const { email_domain: domain, edu_mail_domain: eduDomain } = member;
     const showEdu = !!eduDomain && eduDomain.toLowerCase() !== domain.toLowerCase();
 
@@ -91,11 +92,7 @@ export const MemberRow = ({
                 {/* one line from md up, so a long roster stays scannable: name, then domain */}
                 <span className="flex min-w-0 flex-col gap-x-4 gap-y-0.5 md:flex-row md:items-center">
                     <span className="flex min-w-0 items-center gap-2 md:flex-1">
-                        <span
-                            className="size-2 shrink-0 rounded-full"
-                            style={{ background: rank.color }}
-                            title={t(`ranks.${rank.name}`)}
-                        />
+                        {member.elo !== undefined && <RankDot elo={member.elo} />}
                         <span className="truncate font-medium">{member.full_name}</span>
                         {self && (
                             <span className="bg-secondary text-muted-foreground shrink-0 rounded px-1.5 text-[11px] font-medium">
@@ -126,8 +123,8 @@ export const MemberRow = ({
             </span>
             <span
                 className="w-11 shrink-0 text-right font-mono text-sm tabular-nums"
-                style={{ color: rank.color }}
-                title={t(`ranks.${rank.name}`)}
+                style={{ color: rank?.color }}
+                title={rank && t(`ranks.${rank.name}`)}
             >
                 {member.elo}
             </span>

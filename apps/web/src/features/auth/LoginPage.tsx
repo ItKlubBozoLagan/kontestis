@@ -141,7 +141,6 @@ export const LoginPage = () => {
         <CaptchaProvider>
             <AuthLayout
                 title={t("auth.login.title")}
-                description={t("auth.login.subtitle")}
                 footer={
                     <>
                         {t("auth.login.noAccount")}{" "}

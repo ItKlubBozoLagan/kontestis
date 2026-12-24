@@ -130,6 +130,8 @@ const routes: RouteCase[] = [
 // snowflakes carry the only precise submission time
 const snowflakeAt = (time: number) => ((BigInt(time) - DEFAULT_EPOCH) << 22n) | (1n << 12n);
 
+const bearer = (userId: bigint) => `Bearer ${generateJwt(userId, "managed", {})}`;
+
 describe("HTTP route contract matrix", () => {
     const app = createApp({ rateLimit: false });
     let server: Server;
@@ -322,6 +324,133 @@ describe("HTTP route contract matrix", () => {
             await Database.deleteFrom("contests", "*", { id: contestId });
 
             for (const id of userIds) await Database.deleteFrom("users", "*", { id });
+        }
+    });
+
+    it("lets organisers hide ranks on the leaderboard", async () => {
+        const contestId = 900_000_000_000_000_041n;
+        const adminId = 900_000_000_000_000_042n;
+        const contestantId = 900_000_000_000_000_043n;
+        const contestantOnLeaderboard = async (viewer: bigint) => {
+            const response = await request(server)
+                .get(`/api/contest/${contestId}/leaderboard`)
+                .set("Authorization", bearer(viewer));
+
+            return superjson
+                .parse<{ user_id: bigint; elo?: number }[]>(response.body.data)
+                .find((member) => member.user_id === contestantId)!;
+        };
+        const save = async (settings: object) => {
+            const response = await request(server)
+                .patch(`/api/contest/${contestId}`)
+                .set("Authorization", bearer(adminId))
+                .send({
+                    name: "Ranks",
+                    start_time_millis: Date.now() - 60 * 60 * 1000,
+                    duration_seconds: 2 * 60 * 60,
+                    show_leaderboard: true,
+                    public: true,
+                    official: false,
+                    exam: false,
+                    ...settings,
+                });
+
+            expect(response.status).toBe(200);
+        };
+
+        try {
+            for (const id of [adminId, contestantId])
+                await Database.insertInto("users", {
+                    id,
+                    email: `ranks-${id}@example.com`,
+                    full_name: `Ranks ${id}`,
+                    permissions:
+                        id === adminId
+                            ? grantPermission(EMPTY_PERMISSIONS, AdminPermissions.ADMIN)
+                            : EMPTY_PERMISSIONS,
+                    picture_url: "",
+                });
+
+            // inserted without the setting, like every contest from before it existed
+            await Database.rawWithParams(
+                `INSERT INTO contests (id, name, public, official, start_time, duration_seconds,
+                                       organisation_id, show_leaderboard_during_contest,
+                                       require_edu_verification)
+                 VALUES ($1, 'Ranks', true, false, now() - interval '1 hour', 7200, 1, true, false)`,
+                [contestId]
+            );
+            await Database.rawWithParams(
+                `INSERT INTO contest_members (id, contest_id, user_id, contest_permissions)
+                 VALUES ($1, $2, $1, 0)`,
+                [contestantId, contestId]
+            );
+
+            expect(await contestantOnLeaderboard(contestantId)).toHaveProperty("elo", 1000);
+
+            await save({ show_ranks: false });
+            expect(await contestantOnLeaderboard(contestantId)).not.toHaveProperty("elo");
+            // staff still need ratings, e.g. on the participants page
+            expect(await contestantOnLeaderboard(adminId)).toHaveProperty("elo", 1000);
+
+            // the legacy frontend doesn't know the setting and must not reset it
+            await save({});
+            expect(await contestantOnLeaderboard(contestantId)).not.toHaveProperty("elo");
+
+            await save({ show_ranks: true });
+            expect(await contestantOnLeaderboard(contestantId)).toHaveProperty("elo", 1000);
+        } finally {
+            await Database.rawWithParams("DELETE FROM contest_members WHERE contest_id = $1", [
+                contestId,
+            ]);
+            await Database.deleteFrom("contests", "*", { id: contestId });
+
+            for (const id of [adminId, contestantId])
+                await Database.deleteFrom("users", "*", { id });
+        }
+    });
+
+    it("creates a contest with the chosen leaderboard settings", async () => {
+        const adminId = 900_000_000_000_000_051n;
+        let contestId: bigint | undefined;
+
+        try {
+            await Database.insertInto("users", {
+                id: adminId,
+                email: "create-contest@example.com",
+                full_name: "Create Contest",
+                permissions: grantPermission(EMPTY_PERMISSIONS, AdminPermissions.ADMIN),
+                picture_url: "",
+            });
+
+            const response = await request(server)
+                .post("/api/contest")
+                .set("Authorization", `Bearer ${generateJwt(adminId, "managed", {})}`)
+                .send({
+                    name: "Quiet contest",
+                    start_time_millis: Date.now() + 60 * 60 * 1000,
+                    duration_seconds: 2 * 60 * 60,
+                    show_leaderboard: false,
+                    show_ranks: false,
+                    public: false,
+                    official: false,
+                    exam: false,
+                });
+
+            expect(response.status).toBe(200);
+            contestId = superjson.parse<{ id: bigint }>(response.body.data).id;
+
+            expect(await Database.selectOneFrom("contests", "*", { id: contestId })).toMatchObject({
+                show_leaderboard_during_contest: false,
+                show_ranks_on_leaderboard: false,
+            });
+        } finally {
+            if (contestId) {
+                await Database.deleteFrom("contest_members", "*", { contest_id: contestId });
+                await Database.deleteFrom("contests", "*", { id: contestId });
+            }
+
+            await Database.deleteFrom("notifications", "*", { recipient: adminId });
+            await Database.deleteFrom("users", "*", { id: adminId });
         }
     });
 

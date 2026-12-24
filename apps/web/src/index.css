@@ -62,6 +62,22 @@
     --silver: #52525b;
     --bronze: #9a3412;
     --rail: #ecece7;
+    /*
+     * Share of the points, from none (0) to all of them (5): the colour as a fill, and as text
+     * that stays at 4.5:1 or more on an 18% tint of that fill.
+     */
+    --score-0: #e5484d;
+    --score-0-ink: #ad1a2b;
+    --score-1: #f0703a;
+    --score-1-ink: #a83a0c;
+    --score-2: #f59e2a;
+    --score-2-ink: #8f4a00;
+    --score-3: #f2c81c;
+    --score-3-ink: #735600;
+    --score-4: #a6cc38;
+    --score-4-ink: #4a6300;
+    --score-5: #35ad68;
+    --score-5-ink: #0c6936;
     --shadow-color: 220 20% 20%;
 }
 
@@ -110,6 +126,18 @@
     --silver: #d4d4d8;
     --bronze: #fb923c;
     --rail: #08090b;
+    --score-0: #e5484d;
+    --score-0-ink: #ff7c86;
+    --score-1: #ee7140;
+    --score-1-ink: #ff9468;
+    --score-2: #f0a02f;
+    --score-2-ink: #ffb454;
+    --score-3: #e8c42a;
+    --score-3-ink: #f3d152;
+    --score-4: #a3c83c;
+    --score-4-ink: #bcdc5c;
+    --score-5: #34b26c;
+    --score-5-ink: #4fdb95;
     --shadow-color: 0 0% 0%;
 }
 
