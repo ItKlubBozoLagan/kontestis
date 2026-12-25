@@ -1,19 +1,22 @@
-import { DEFAULT_ELO, OrganisationMember, Snowflake } from "@kontestis/models";
-import { useCallback, useMemo } from "react";
+import { OrganisationMember, Snowflake } from "@kontestis/models";
+import { useCallback } from "react";
 import { useQuery } from "react-query";
 
 import { http, QueryHandler, wrapAxios } from "../../api/http";
 import { useAuthStore } from "../../state/auth";
 import { useOrganisationStore } from "../../state/organisation";
 
-export const useOrganisationMemberElo: QueryHandler<number, Snowflake> = (memberId, options) => {
+export const useOrganisationMemberElo: QueryHandler<number | null, Snowflake> = (
+    memberId,
+    options
+) => {
     const { organisationId } = useOrganisationStore();
 
     const queryFunction = useCallback(
         () =>
             wrapAxios<OrganisationMember>(
                 http.get(`/organisation/${organisationId}/member/${memberId}`)
-            ).then((data) => data.elo),
+            ).then((data) => (data.rated_contests > 0 ? data.elo : null)),
         [organisationId]
     );
 
@@ -24,10 +27,11 @@ export const useOrganisationMemberElo: QueryHandler<number, Snowflake> = (member
     });
 };
 
+/** Null before the first rated contest, undefined while loading. */
 export const useElo = () => {
     const { user } = useAuthStore();
 
-    const { data: eloData } = useOrganisationMemberElo(user.id);
+    const { data: elo } = useOrganisationMemberElo(user.id);
 
-    return useMemo(() => eloData ?? DEFAULT_ELO, [eloData]);
+    return elo;
 };

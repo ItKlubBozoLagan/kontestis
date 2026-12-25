@@ -90,6 +90,7 @@ OrganisationHandler.post("/", useValidation(OrganisationSchema), async (req, res
         user_id: user.id,
         permissions: grantPermission(EMPTY_PERMISSIONS, OrganisationPermissions.ADMIN),
         elo: DEFAULT_ELO,
+        rated_contests: 0,
     });
 
     return respond(res, StatusCodes.OK, organisation);

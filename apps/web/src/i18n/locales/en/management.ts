@@ -66,7 +66,8 @@ export const management = {
         examHint:
             "Participants pick a final submission per problem which staff reviews and grades.",
         official: "Official",
-        officialHint: "Results affect participants' ELO rating.",
+        officialHint:
+            "Changes the ratings of everybody who submits something, if at least 4 contestants do.",
         showLeaderboard: "Leaderboard during contest",
         showLeaderboardHint: "Otherwise the leaderboard is only visible after the contest ends.",
         showRanks: "Ranks on the leaderboard",

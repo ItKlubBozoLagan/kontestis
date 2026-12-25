@@ -38,6 +38,7 @@ import {
     mustHaveCurrentOrganisationPermission,
 } from "../../preconditions/hasPermission";
 import { ContestLeaderboardRow, Repositories } from "../../repositories/Repositories";
+import { recalculateRatings } from "../../tasks/eloTask";
 import { randomSequence } from "../../utils/random";
 import { R } from "../../utils/remeda";
 import { respond } from "../../utils/response";
@@ -88,6 +89,11 @@ ContestHandler.post("/:contest_id/copy", useValidation(CopySchema), async (req, 
         id: generateSnowflake(),
         organisation_id: organisationId,
         name: contest.name + " (Copy)",
+        official:
+            contest.official &&
+            (await hasOrganisationPermission(req, OrganisationPermissions.ADMIN, organisationId)),
+        ratings_applied: false,
+        results_frozen: false,
     };
 
     await Repositories.contests.insert(newContest);
@@ -205,7 +211,8 @@ ContestHandler.post("/", useValidation(ContestSchema), async (req, res) => {
         duration_seconds: req.body.duration_seconds,
         official: req.body.official,
         public: req.body.public,
-        elo_applied: false,
+        ratings_applied: false,
+        results_frozen: false,
         exam: req.body.exam,
         join_code: randomSequence(8),
         require_edu_verification: false,
@@ -259,6 +266,7 @@ ContestHandler.post("/join", useValidation(JoinSchema), async (req, res) => {
             organisation_id: contest.organisation_id,
             permissions: grantPermission(EMPTY_PERMISSIONS, OrganisationPermissions.VIEW),
             elo: DEFAULT_ELO,
+            rated_contests: 0,
         });
 
     const contestMember = await Repositories.contest_members.selectOne(["id"], {
@@ -304,6 +312,18 @@ ContestHandler.patch("/:contest_id", useValidation(ContestSchema), async (req, r
         throw new SafeError(StatusCodes.FORBIDDEN);
 
     const newName = req.body.name;
+    const hasMoved =
+        contest.start_time.getTime() !== date.getTime() ||
+        contest.duration_seconds !== req.body.duration_seconds;
+
+    if (hasMoved) {
+        // the ratings may not include the latest results yet, and later they can't be told apart
+        //  from what people do when the contest is open again
+        if (contest.official && !contest.ratings_applied && isContestOver(contest))
+            await recalculateRatings(contest.organisation_id);
+
+        await Repositories.contests.freezeResults(contest.id, date);
+    }
 
     await Repositories.contests.update(
         {
@@ -315,9 +335,12 @@ ContestHandler.patch("/:contest_id", useValidation(ContestSchema), async (req, r
             exam: req.body.exam,
             show_leaderboard_during_contest: req.body.show_leaderboard,
             show_ranks_on_leaderboard: req.body.show_ranks,
+            ...(contest.official === req.body.official ? {} : { ratings_applied: false }),
         },
         { id: contest.id }
     );
+
+    if (hasMoved) await Repositories.contests.resultsChanged(contest.id);
 
     const members = await Repositories.contest_members.select(["user_id"], {
         contest_id: contest.id,
@@ -435,7 +458,7 @@ const toLeaderboardEntry = (
     showRanks: boolean
 ) => ({
     ...member,
-    ...(showRanks ? { elo: organisation_elo ?? DEFAULT_ELO } : {}),
+    ...(showRanks && organisation_elo !== null ? { elo: organisation_elo } : {}),
     full_name: (contest.require_edu_verification && edu_full_name) || user_full_name!,
     email_domain: user_email!.split("@").at(-1),
     edu_mail_domain: edu_email?.split("@").at(-1),

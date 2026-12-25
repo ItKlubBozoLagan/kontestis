@@ -43,7 +43,14 @@ export type ContestV9 = ContestV8 & {
     show_ranks_on_leaderboard: boolean;
 };
 
-export type Contest = ContestV9;
+export type ContestV10 = Omit<ContestV9, "elo_applied"> & {
+    /** Whether the ratings of the organisation are up to date with this contest. */
+    ratings_applied: boolean;
+    /** The contest was moved after it had been rated, so it keeps the results it was rated with. */
+    results_frozen: boolean;
+};
+
+export type Contest = ContestV10;
 
 export type ContestWithPermissions = Contest & {
     registered: boolean;

@@ -78,6 +78,10 @@ ProblemHandler.delete("/:problem_id", async (req, res) => {
     const problem = await extractModifiableProblem(req);
 
     await Repositories.transaction(async (repositories) => {
+        // evaluations lock the problem before the contest, and the rating task the contest before
+        //  it changes problems
+        await repositories.problems.lock(problem.id);
+        await repositories.contests.resultsChanged(problem.contest_id);
         await repositories.problems.delete("*", { id: problem.id });
         await repositories.contest_members.deleteScores(problem.id);
         await repositories.exam_final_submissions.deleteForProblem(problem.id);

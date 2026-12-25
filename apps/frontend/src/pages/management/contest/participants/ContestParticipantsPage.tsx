@@ -104,7 +104,7 @@ const MemberBox: FC<MemberBoxProperties> = ({ member, admin }) => {
                         member.edu_mail_domain.trim().toLowerCase() && (
                         <DomainBreadcrumb email={member.edu_mail_domain} />
                     )}
-                <RankBreadcrumb specificElo={member.elo} />
+                {member.elo !== undefined && <RankBreadcrumb specificElo={member.elo} />}
                 {member.full_name}
             </div>
             <div tw={"flex items-center gap-4"}>

@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { memberRole, organisationHref } from "@/features/organisations/model";
 import { OrganisationMark } from "@/features/organisations/OrganisationMark";
 import { byRecency, useRecentOrganisations } from "@/features/organisations/recent";
+import { memberElo } from "@/lib/rank";
 import { cn } from "@/lib/utils";
 import { useOrganisationStore } from "@/stores/organisation";
 
@@ -46,7 +47,7 @@ const Entry = ({
                         : t(`organisations.roles.${role}`)}
                 </span>
             </span>
-            <RankBadge elo={membership.elo} showElo />
+            <RankBadge elo={memberElo(membership)} showElo />
         </>
     );
 

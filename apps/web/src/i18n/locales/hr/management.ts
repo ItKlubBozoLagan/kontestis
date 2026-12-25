@@ -75,7 +75,7 @@ export const management: Translation<typeof en> = {
         examHint:
             "Sudionici biraju konačno rješenje po zadatku koje organizatori pregledavaju i ocjenjuju.",
         official: "Službeno",
-        officialHint: "Rezultati utječu na ELO rejting sudionika.",
+        officialHint: "Mijenja rejting svima koji nešto predaju, ako ih je barem četvero.",
         showLeaderboard: "Rang ljestvica tijekom natjecanja",
         showLeaderboardHint: "Inače je rang ljestvica vidljiva tek nakon završetka natjecanja.",
         showRanks: "Rangovi na ljestvici",

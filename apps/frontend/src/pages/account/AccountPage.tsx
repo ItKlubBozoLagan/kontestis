@@ -112,13 +112,15 @@ export const AccountPage: FC = () => {
                 </div>
                 <EduDetails />
                 <div tw={"w-10/12 flex items-center pb-12 pt-4 relative"}>
-                    <RxTriangleDown
-                        size={"32px"}
-                        tw={"text-yellow-500 absolute -top-3"}
-                        style={{
-                            left: `min(96%, calc(-12px + ((${elo}/3200) * 98%))`,
-                        }}
-                    />
+                    {typeof elo === "number" && (
+                        <RxTriangleDown
+                            size={"32px"}
+                            tw={"text-yellow-500 absolute -top-3"}
+                            style={{
+                                left: `min(96%, calc(-12px + ((${elo}/3200) * 98%))`,
+                            }}
+                        />
+                    )}
                     {AllRanks.map((rank, index) => (
                         <React.Fragment key={rank}>
                             <RankPoint rankName={rank} />

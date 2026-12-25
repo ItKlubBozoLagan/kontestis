@@ -17,7 +17,8 @@ export type UserV2 = {
     permissions: PermissionData;
 };
 
-export const DEFAULT_ELO = 1000;
+/** Where everybody starts. It says nothing about somebody without a rated contest. */
+export const DEFAULT_ELO = 1200;
 
 export type UserV3 = {
     id: Snowflake;

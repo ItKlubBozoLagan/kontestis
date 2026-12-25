@@ -110,6 +110,7 @@ export const processLogin = async (
             organisation_id: DEFAULT_ORGANISATION.id,
             user_id: user.id,
             elo: DEFAULT_ELO,
+            rated_contests: 0,
             permissions: grantPermission(
                 EMPTY_PERMISSIONS,
                 OrganisationPermissions.VIEW | OrganisationPermissions.ADD_CONTEST

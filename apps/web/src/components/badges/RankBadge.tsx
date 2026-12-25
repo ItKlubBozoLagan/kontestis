@@ -18,29 +18,39 @@ export const rankTint = (color: string): CSSProperties => ({
     borderColor: `color-mix(in srgb, ${color} 38%, transparent)`,
 });
 
-/** A rating as its rank: the rank's dot and name (or a custom label), optionally with the Elo. */
+/**
+ * A rating as its rank: the rank's dot and name (or a custom label), optionally with the Elo.
+ * Without a rating it says so.
+ */
 export const RankBadge = ({
     elo,
     label,
     showElo = false,
     className,
 }: {
-    elo: number;
+    elo: number | undefined;
     label?: string;
     showElo?: boolean;
     className?: string;
 }) => {
     const { t } = useTranslation();
+    const chip =
+        "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-mono text-xs font-semibold whitespace-nowrap tabular-nums";
+
+    if (elo === undefined)
+        return (
+            <span className={cn(chip, "text-muted-foreground font-normal", className)}>
+                {t("ranks.unrated")}
+            </span>
+        );
+
     const rank = rankFromElo(elo);
     const name = t(`ranks.${rank.name}`);
 
     return (
         <span
             title={label ? name : undefined}
-            className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 font-mono text-xs font-semibold whitespace-nowrap tabular-nums",
-                className
-            )}
+            className={cn(chip, className)}
             style={rankTint(rank.color)}
         >
             <span

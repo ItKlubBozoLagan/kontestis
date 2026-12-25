@@ -45,16 +45,19 @@ export const AccountStatistics: FC = () => {
                 toggles={[t("account.stats.submissions.toggles.showAccepted")]}
                 onToggleUpdate={(_, value) => setSubmissionsAccepted(value)}
             />
-            <HistoryLineChart
-                title={t("account.stats.elo.title")}
-                datasets={[eloDataset]}
-                activeRange={eloRange}
-                onRangeChange={setEloRange}
-                loading={isEloLoading}
-                yMin={yMin}
-                yMax={yMax}
-                tension={0}
-            />
+            {/* somebody who is unrated has no history */}
+            {(isEloLoading || eloDataset.length > 0) && (
+                <HistoryLineChart
+                    title={t("account.stats.elo.title")}
+                    datasets={[eloDataset]}
+                    activeRange={eloRange}
+                    onRangeChange={setEloRange}
+                    loading={isEloLoading}
+                    yMin={yMin}
+                    yMax={yMax}
+                    tension={0}
+                />
+            )}
         </div>
     );
 };

@@ -4,12 +4,6 @@ import { createInfluxClient, InfluxUInteger } from "./InfluxClient";
 // schema here could be improved, but it would require some changes to the client
 //  and we kind of don't have time for that, it is good enough for now
 export const Influx = createInfluxClient<{
-    elo: {
-        values: {
-            score: InfluxUInteger;
-        };
-        tags: ["userId", "orgId"];
-    };
     submissions: {
         values: {
             // no real meaning, but this has to exist

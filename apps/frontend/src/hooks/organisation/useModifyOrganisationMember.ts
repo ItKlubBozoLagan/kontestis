@@ -5,7 +5,6 @@ import { http, invalidateOnSuccess, MutationHandler, wrapAxios } from "../../api
 
 type OrganisationMemberVariables = {
     permissions: bigint;
-    elo: number;
 };
 
 export const useModifyOrganisationMember: MutationHandler<

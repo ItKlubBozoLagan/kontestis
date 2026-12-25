@@ -92,7 +92,7 @@ export const MemberRow = ({
                 {/* one line from md up, so a long roster stays scannable: name, then domain */}
                 <span className="flex min-w-0 flex-col gap-x-4 gap-y-0.5 md:flex-row md:items-center">
                     <span className="flex min-w-0 items-center gap-2 md:flex-1">
-                        {member.elo !== undefined && <RankDot elo={member.elo} />}
+                        <RankDot elo={member.elo} />
                         <span className="truncate font-medium">{member.full_name}</span>
                         {self && (
                             <span className="bg-secondary text-muted-foreground shrink-0 rounded px-1.5 text-[11px] font-medium">
@@ -122,11 +122,11 @@ export const MemberRow = ({
                 </span>
             </span>
             <span
-                className="w-11 shrink-0 text-right font-mono text-sm tabular-nums"
+                className="text-muted-foreground w-11 shrink-0 text-right font-mono text-sm tabular-nums"
                 style={{ color: rank?.color }}
-                title={rank && t(`ranks.${rank.name}`)}
+                title={t(`ranks.${rank?.name ?? "unrated"}`)}
             >
-                {member.elo}
+                {member.elo ?? "–"}
             </span>
             <span className="flex shrink-0 items-center gap-0.5">
                 {resultsHref && (

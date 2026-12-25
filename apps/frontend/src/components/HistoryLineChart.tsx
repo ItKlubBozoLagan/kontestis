@@ -220,7 +220,8 @@ export const HistoryLineChart = <T extends string>({
                         ref={chartReference}
                         tw={"max-w-full"}
                         data={{
-                            labels: datasetLabels,
+                            // two points can have the same label, chart.js would merge them
+                            labels: datasetLabels ?? formattedDataset[0]?.map(({ x }) => x),
                             datasets: formattedDataset.map((dataset, index) => ({
                                 data: dataset,
                                 borderColor: ((color) =>

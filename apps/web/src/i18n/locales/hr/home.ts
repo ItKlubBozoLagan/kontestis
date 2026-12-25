@@ -26,6 +26,7 @@ export const home: Translation<typeof enHome> = {
         rating: "Rejting",
         toNext: "{{points}} do ranga {{rank}}",
         topRank: "Dosegnut najviši rang",
+        unrated: "Rejting dobivaš nakon prvog službenog natjecanja.",
         solved: "Riješeno",
         problems: "zadataka u ovoj organizaciji",
         accuracy: "Prihvaćeno",

@@ -3,7 +3,11 @@
 
 import { Server } from "node:http";
 
-import { AdminPermissions } from "@kontestis/models";
+import {
+    AdminPermissions,
+    ContestMemberPermissions,
+    OrganisationPermissions,
+} from "@kontestis/models";
 import { EMPTY_PERMISSIONS, grantPermission } from "permissio";
 import { DEFAULT_EPOCH } from "sunflake";
 import superjson from "superjson";
@@ -13,6 +17,8 @@ import { createApp } from "../app";
 import { Database } from "../database/Database";
 import { runPostgresMigrations } from "../database/postgres/runMigrations";
 import { generateJwt } from "../lib/auth";
+import { Repositories } from "../repositories/Repositories";
+import { recalculateRatings } from "../tasks/eloTask";
 
 type Method = "get" | "post" | "patch" | "delete";
 type RouteCase = [Method, string];
@@ -385,22 +391,36 @@ describe("HTTP route contract matrix", () => {
                 [contestantId, contestId]
             );
 
-            expect(await contestantOnLeaderboard(contestantId)).toHaveProperty("elo", 1000);
+            // unrated until the first rated contest
+            expect(await contestantOnLeaderboard(contestantId)).not.toHaveProperty("elo");
+
+            await Database.insertInto("organisation_members", {
+                id: contestantId,
+                user_id: contestantId,
+                organisation_id: 1n,
+                elo: 1337,
+                rated_contests: 1,
+                permissions: 0n,
+            });
+            expect(await contestantOnLeaderboard(contestantId)).toHaveProperty("elo", 1337);
 
             await save({ show_ranks: false });
             expect(await contestantOnLeaderboard(contestantId)).not.toHaveProperty("elo");
             // staff still need ratings, e.g. on the participants page
-            expect(await contestantOnLeaderboard(adminId)).toHaveProperty("elo", 1000);
+            expect(await contestantOnLeaderboard(adminId)).toHaveProperty("elo", 1337);
 
             // the legacy frontend doesn't know the setting and must not reset it
             await save({});
             expect(await contestantOnLeaderboard(contestantId)).not.toHaveProperty("elo");
 
             await save({ show_ranks: true });
-            expect(await contestantOnLeaderboard(contestantId)).toHaveProperty("elo", 1000);
+            expect(await contestantOnLeaderboard(contestantId)).toHaveProperty("elo", 1337);
         } finally {
             await Database.rawWithParams("DELETE FROM contest_members WHERE contest_id = $1", [
                 contestId,
+            ]);
+            await Database.rawWithParams("DELETE FROM organisation_members WHERE id = $1", [
+                contestantId,
             ]);
             await Database.deleteFrom("contests", "*", { id: contestId });
 
@@ -451,6 +471,149 @@ describe("HTTP route contract matrix", () => {
 
             await Database.deleteFrom("notifications", "*", { recipient: adminId });
             await Database.deleteFrom("users", "*", { id: adminId });
+        }
+    });
+
+    it("keeps the ratings when a rated contest is moved, and rates only official copies", async () => {
+        const base = 900_000_000_000_000_060n;
+        const [organisationId, contestId, problemId] = [base, base + 1n, base + 2n];
+        const people = [3n, 4n, 5n, 6n].map((it) => base + it);
+        const [adminId, organiserId] = [base + 7n, base + 8n];
+        const copies: bigint[] = [];
+
+        const ratings = async () => {
+            const { rows } = await Database.rawWithParams<{ elo: number }>(
+                `SELECT elo FROM organisation_members
+                 WHERE organisation_id = $1 AND rated_contests = 1 ORDER BY user_id`,
+                [organisationId]
+            );
+
+            return rows.map((row) => row.elo);
+        };
+        const copy = async (userId: bigint) => {
+            const response = await request(server)
+                .post(`/api/contest/${contestId}/copy`)
+                .set("Authorization", bearer(userId))
+                .send({ organisation_id: organisationId.toString() });
+
+            expect(response.status).toBe(200);
+
+            const { id, official } = superjson.parse<{ id: bigint; official: boolean }>(
+                response.body.data
+            );
+
+            copies.push(id);
+
+            return official;
+        };
+
+        try {
+            await Database.insertInto("organisations", {
+                id: organisationId,
+                name: "Moved contest",
+                owner: adminId,
+            });
+
+            for (const id of [...people, adminId, organiserId]) {
+                await Database.insertInto("users", {
+                    id,
+                    email: `moved-${id}@example.com`,
+                    full_name: `Moved ${id}`,
+                    permissions:
+                        id === adminId
+                            ? grantPermission(EMPTY_PERMISSIONS, AdminPermissions.ADMIN)
+                            : EMPTY_PERMISSIONS,
+                    picture_url: "",
+                });
+                await Database.insertInto("organisation_members", {
+                    id,
+                    user_id: id,
+                    organisation_id: organisationId,
+                    elo: 1200,
+                    rated_contests: 0,
+                    permissions: grantPermission(EMPTY_PERMISSIONS, OrganisationPermissions.VIEW),
+                });
+            }
+
+            // over, and with results that aren't in the ratings yet
+            await Database.rawWithParams(
+                `INSERT INTO contests (id, name, public, official, start_time, duration_seconds,
+                                       organisation_id, show_leaderboard_during_contest,
+                                       require_edu_verification)
+                 VALUES ($1, 'Moved', true, true, now() - interval '5 hours', 3600, $2, true, false)`,
+                [contestId, organisationId]
+            );
+            await Database.insertInto("problems", {
+                id: problemId,
+                contest_id: contestId,
+                title: "Problem",
+            });
+
+            for (const [index, id] of [...people, organiserId].entries()) {
+                const permission =
+                    id === organiserId
+                        ? ContestMemberPermissions.ADMIN
+                        : ContestMemberPermissions.VIEW;
+
+                await Database.insertInto("contest_members", {
+                    id,
+                    contest_id: contestId,
+                    user_id: id,
+                    contest_permissions: grantPermission(EMPTY_PERMISSIONS, permission),
+                });
+                await Repositories.contest_members.setScore(
+                    { id, contest_id: contestId, user_id: id },
+                    "score",
+                    problemId,
+                    index * 10
+                );
+            }
+
+            const response = await request(server)
+                .patch(`/api/contest/${contestId}`)
+                .set("Authorization", bearer(organiserId))
+                .send({
+                    name: "Moved",
+                    start_time_millis: Date.now() + 60 * 60 * 1000,
+                    duration_seconds: 7 * 24 * 60 * 60,
+                    show_leaderboard: true,
+                    public: true,
+                    official: true,
+                    exam: false,
+                });
+
+            expect(response.status).toBe(200);
+
+            const rated = await ratings();
+
+            expect(rated).toEqual([1110, 1170, 1234, 1335]);
+            await recalculateRatings(organisationId);
+            expect(await ratings()).toEqual(rated);
+
+            expect(await copy(organiserId)).toBe(false);
+            expect(await copy(adminId)).toBe(true);
+        } finally {
+            const contests = [contestId, ...copies];
+
+            for (const table of ["elo_history", "contest_members", "problems"])
+                await Database.rawWithParams(
+                    `DELETE FROM ${table} WHERE contest_id = ANY($1::bigint[])`,
+                    [contests]
+                );
+
+            await Database.rawWithParams("DELETE FROM contests WHERE id = ANY($1::bigint[])", [
+                contests,
+            ]);
+            await Database.rawWithParams(
+                "DELETE FROM organisation_members WHERE organisation_id = $1",
+                [organisationId]
+            );
+            await Database.deleteFrom("organisations", "*", { id: organisationId });
+
+            for (const id of [...people, adminId, organiserId]) {
+                await Database.deleteFrom("notifications", "*", { recipient: id });
+                await Database.deleteFrom("users", "*", { id });
+            }
         }
     });
 

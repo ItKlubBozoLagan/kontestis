@@ -134,6 +134,7 @@ const createTemporaryUser = async (
                 user_id: id,
                 organisation_id: BigInt(orgId),
                 elo: DEFAULT_ELO,
+                rated_contests: 0,
                 permissions: grantPermission(EMPTY_PERMISSIONS, OrganisationPermissions.VIEW),
             });
         }

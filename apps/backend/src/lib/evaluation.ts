@@ -81,11 +81,15 @@ export const updateContestMemberScore = (
             problemId,
             score
         );
+
+        // an evaluation can finish after the contest has been rated; not only then, so that the
+        //  rating task can't miss a score that is being stored at the end of the contest
+        await repositories.contests.resultsChanged(contest.id);
     });
 
 const updateRejudgedSubmission = (submission: Submission) =>
     Repositories.transaction(async (repositories) => {
-        await repositories.problems.lock(submission.problem_id);
+        const problem = await repositories.problems.lock(submission.problem_id);
 
         const previous = await repositories.submissions.selectOne(["awarded_score"], {
             id: submission.id,
@@ -117,6 +121,8 @@ const updateRejudgedSubmission = (submission: Submission) =>
             },
         ]);
         await repositories.contest_members.refreshScores(submission.problem_id, submission.user_id);
+
+        if (problem) await repositories.contests.resultsChanged(problem.contest_id);
     });
 
 const logStoreFailure = (error: unknown) => Logger.error("submission store failed: ", error + "");

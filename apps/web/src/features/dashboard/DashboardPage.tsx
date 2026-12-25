@@ -26,10 +26,8 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { formatClock, urgencyBar, urgencyText, useContestClock } from "@/lib/clock";
 import { contestEnd, contestPhase } from "@/lib/contest";
 import { formatDateTime, formatPercent, formatSeconds } from "@/lib/format";
-import { nextRank, rankFromElo } from "@/lib/rank";
+import { memberElo, nextRank, rankFromElo } from "@/lib/rank";
 import { cn } from "@/lib/utils";
-
-const DEFAULT_ELO = 0;
 
 const FocusClock = ({ contest }: { contest: ContestWithPermissions }) => {
     const { t } = useTranslation();
@@ -223,47 +221,70 @@ const Tile = ({ label, children }: { label: string; children: ReactNode }) => (
     </div>
 );
 
+const Rating = ({ elo }: { elo: number }) => {
+    const { t } = useTranslation();
+    const rank = rankFromElo(elo);
+    const upcoming = nextRank(elo);
+    const progress = upcoming ? (elo - rank.min) / (upcoming.min - rank.min) : 1;
+
+    return (
+        <>
+            <div className="flex items-baseline gap-2">
+                <span className="font-mono text-3xl leading-none font-semibold tabular-nums">
+                    {elo}
+                </span>
+                <span className="text-sm font-medium" style={{ color: rank.color }}>
+                    {t(`ranks.${rank.name}`)}
+                </span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+                <div className="bg-muted h-1.5 overflow-hidden rounded-full">
+                    <div
+                        className="h-full rounded-full"
+                        style={{
+                            width: `${progress * 100}%`,
+                            background: rank.color,
+                        }}
+                    />
+                </div>
+                <span className="text-muted-foreground text-xs">
+                    {upcoming
+                        ? t("home.stats.toNext", {
+                              points: upcoming.min - elo,
+                              rank: t(`ranks.${upcoming.name}`),
+                          })
+                        : t("home.stats.topRank")}
+                </span>
+            </div>
+        </>
+    );
+};
+
 const Stats = ({ problems }: { problems: ProblemSummary[] | undefined }) => {
     const { t } = useTranslation();
     const { data: overview } = useQuery(statsQueries.overview());
     // the same rule as the problem archive (best score reaches the maximum), so the two agree
     const solved = problems?.filter(isSolved).length;
     const { data: membership } = useCurrentOrganisationMembership();
-    const elo = membership?.elo ?? DEFAULT_ELO;
-    const rank = rankFromElo(elo);
-    const upcoming = nextRank(elo);
-    const span = upcoming ? upcoming.min - rank.min : 1;
+    const elo = memberElo(membership);
 
     return (
         <div className="grid gap-3 sm:grid-cols-3">
             <Tile label={t("home.stats.rating")}>
-                <div className="flex items-baseline gap-2">
-                    <span className="font-mono text-3xl leading-none font-semibold tabular-nums">
-                        {elo}
-                    </span>
-                    <span className="text-sm font-medium" style={{ color: rank.color }}>
-                        {t(`ranks.${rank.name}`)}
-                    </span>
-                </div>
-                <div className="flex flex-col gap-1.5">
-                    <div className="bg-muted h-1.5 overflow-hidden rounded-full">
-                        <div
-                            className="h-full rounded-full"
-                            style={{
-                                width: `${upcoming ? ((elo - rank.min) / span) * 100 : 100}%`,
-                                background: rank.color,
-                            }}
-                        />
-                    </div>
-                    <span className="text-muted-foreground text-xs">
-                        {upcoming
-                            ? t("home.stats.toNext", {
-                                  points: upcoming.min - elo,
-                                  rank: t(`ranks.${upcoming.name}`),
-                              })
-                            : t("home.stats.topRank")}
-                    </span>
-                </div>
+                {elo === undefined ? (
+                    membership !== undefined && (
+                        <>
+                            <span className="text-muted-foreground text-2xl leading-none font-semibold">
+                                {t("ranks.unrated")}
+                            </span>
+                            <span className="text-muted-foreground text-xs">
+                                {t("home.stats.unrated")}
+                            </span>
+                        </>
+                    )
+                ) : (
+                    <Rating elo={elo} />
+                )}
             </Tile>
             <Tile label={t("home.stats.solved")}>
                 {problems && solved !== undefined ? (

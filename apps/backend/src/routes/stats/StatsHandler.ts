@@ -1,4 +1,4 @@
-import { AdminPermissions, DashboardOverview, DEFAULT_ELO } from "@kontestis/models";
+import { AdminPermissions, DashboardOverview } from "@kontestis/models";
 import { Type } from "@sinclair/typebox";
 import { Router } from "express";
 import { StatusCodes } from "http-status-codes";
@@ -12,9 +12,8 @@ import { Influx } from "../../influx/Influx";
 import { listContestsWithVisibleProblems, listVisibleContests } from "../../lib/visibility";
 import { useValidation } from "../../middlewares/useValidation";
 import { Repositories } from "../../repositories/Repositories";
-import { R } from "../../utils/remeda";
 import { respond } from "../../utils/response";
-import { fillIfEmpty, getWindowFromRange } from "../../utils/stats";
+import { eloOverTime, fillIfEmpty } from "../../utils/stats";
 import { BooleanStringSchema } from "../../utils/types";
 import { AdminStatsHandler } from "./AdminStatsHandler";
 import { RangeQuerySchema } from "./schemas";
@@ -40,46 +39,12 @@ StatsHandler.get("/elo", useValidation(RangeQuerySchema, { query: true }), async
 
     const { range } = req.query;
 
-    const stats = fillIfEmpty(
-        await Influx.aggregateLastPerWindow(
-            "elo",
-            getWindowFromRange(range),
-            {
-                userId: user.id.toString(),
-                orgId: organisation.id.toString(),
-            },
-            `-${range}`
-        ),
-        "last",
-        range
+    const history = await Repositories.organisation_members.selectEloHistory(
+        organisation.id,
+        user.id
     );
 
-    const lastBefore = await Influx.lastNumberInRange(
-        "elo",
-        {
-            userId: user.id.toString(),
-            orgId: organisation.id.toString(),
-        },
-        {
-            start: new Date(0),
-            end: `-${range}`,
-        }
-    );
-
-    const starting = lastBefore === -1 ? DEFAULT_ELO : lastBefore;
-
-    let lastEncountered = 0;
-
-    for (const stat of R.reverse(stats)) {
-        if (stat.last === 0) {
-            stat.last = lastEncountered === 0 ? starting : lastEncountered;
-            continue;
-        }
-
-        lastEncountered = stat.last;
-    }
-
-    respond(res, StatusCodes.OK, stats);
+    respond(res, StatusCodes.OK, eloOverTime(history, range));
 });
 
 StatsHandler.get(

@@ -2,6 +2,7 @@ import type { Translation } from "../../types";
 import type * as en from "../en/shared";
 
 export const ranks: Translation<typeof en.ranks> = {
+    unrated: "Bez rejtinga",
     rookie: "Početnik",
     apprentice: "Šegrt",
     journeyman: "Kalfa",

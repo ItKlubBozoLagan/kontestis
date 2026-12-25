@@ -70,7 +70,7 @@ export const Leaders = ({
                             >
                                 {row.place}
                             </span>
-                            {showRanks && row.elo !== undefined && <RankDot elo={row.elo} />}
+                            {showRanks && <RankDot elo={row.elo} />}
                             <span className="min-w-0 flex-1 truncate">{row.full_name}</span>
                             <span className="w-9 shrink-0 text-right font-mono text-xs font-semibold tabular-nums">
                                 {row.total}

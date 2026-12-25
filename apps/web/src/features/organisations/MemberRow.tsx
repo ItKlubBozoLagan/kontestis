@@ -4,8 +4,8 @@ import {
     OrganisationPermissionNames,
     OrganisationPermissions,
 } from "@kontestis/models";
-import { Crown, Gauge, ShieldCheck, UserMinus, Wrench } from "lucide-react";
-import { type ComponentProps, type ComponentType, useState } from "react";
+import { Crown, ShieldCheck, UserMinus, Wrench } from "lucide-react";
+import type { ComponentProps, ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 
 import { RankBadge } from "@/components/badges/RankBadge";
@@ -13,19 +13,9 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { PermissionsDialog } from "@/components/common/PermissionsDialog";
 import { UserAvatar } from "@/components/layout/UserMenu";
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { grantedPermissions, type MemberRole } from "@/features/organisations/model";
+import { memberElo } from "@/lib/rank";
 import { cn } from "@/lib/utils";
 
 /**
@@ -84,88 +74,8 @@ export const RoleChip = ({ role, className }: { role: MemberRole; className?: st
     );
 };
 
-const EloDialog = ({
-    member,
-    onSave,
-}: {
-    member: OrganisationMemberWithInfo;
-    onSave: (elo: number) => Promise<unknown>;
-}) => {
-    const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
-    const [elo, setElo] = useState(String(member.elo));
-    const [saving, setSaving] = useState(false);
-    const valid = /^\d{1,5}$/.test(elo);
-
-    const save = async () => {
-        if (!valid || saving) return;
-
-        setSaving(true);
-
-        try {
-            await onSave(Number(elo));
-            setOpen(false);
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                setOpen(next);
-
-                if (next) setElo(String(member.elo));
-            }}
-        >
-            <DialogTrigger asChild>
-                <IconAction label={t("organisations.manage.members.editElo")}>
-                    <Gauge />
-                </IconAction>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-sm">
-                <DialogHeader>
-                    <DialogTitle>{t("organisations.manage.members.eloTitle")}</DialogTitle>
-                    <DialogDescription>
-                        {t("organisations.manage.members.eloDescription", {
-                            name: member.full_name,
-                        })}
-                    </DialogDescription>
-                </DialogHeader>
-                <form
-                    className="flex flex-col gap-4"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        void save();
-                    }}
-                >
-                    <div className="flex flex-col gap-2">
-                        <Label htmlFor="member-elo">{t("organisations.manage.members.elo")}</Label>
-                        <div className="flex items-center gap-2">
-                            <Input
-                                id="member-elo"
-                                inputMode="numeric"
-                                value={elo}
-                                onChange={(event) => setElo(event.target.value)}
-                                className="font-mono"
-                            />
-                            {valid && <RankBadge elo={Number(elo)} />}
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button type="submit" disabled={!valid || saving}>
-                            {t("common.save")}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-};
-
 export type MemberRights = {
-    /** May change permissions and ratings. */
+    /** May change permissions. */
     canEdit: boolean;
     /** May remove members (organisation admins). */
     canRemove: boolean;
@@ -175,7 +85,6 @@ export type MemberRights = {
 
 export type MemberActions = {
     savePermissions: (member: OrganisationMemberWithInfo, permissions: bigint) => Promise<unknown>;
-    saveElo: (member: OrganisationMemberWithInfo, elo: number) => Promise<unknown>;
     remove: (member: OrganisationMemberWithInfo) => Promise<unknown>;
 };
 
@@ -210,7 +119,6 @@ const Actions = ({
                     onSave={(permissions) => actions.savePermissions(member, permissions)}
                 />
             )}
-            <EloDialog member={member} onSave={(elo) => actions.saveElo(member, elo)} />
             {rights.canRemove && (
                 <ConfirmDialog
                     trigger={
@@ -249,7 +157,7 @@ const useRightsSummary = (member: OrganisationMemberWithInfo) => {
 
 /**
  * One person on the roster: who they are, what they are here (role, with the rights behind it),
- * how they rank, and — for whoever may — the three things that can be done to them. The owner
+ * how they rank, and — for whoever may — the things that can be done to them. The owner
  * cannot be edited by anybody.
  */
 export const MemberRow = ({
@@ -291,14 +199,14 @@ export const MemberRow = ({
                 </span>
                 <span className="flex flex-wrap items-center gap-1.5 pt-0.5 sm:hidden">
                     <RoleChip role={role} />
-                    <RankBadge elo={member.elo} showElo />
+                    <RankBadge elo={memberElo(member)} showElo />
                 </span>
             </span>
             <span className="hidden w-28 shrink-0 sm:block">
                 <RoleChip role={role} />
             </span>
             <span className="hidden w-36 shrink-0 sm:block">
-                <RankBadge elo={member.elo} showElo />
+                <RankBadge elo={memberElo(member)} showElo />
             </span>
             {rights.canEdit && (
                 <span className="flex w-24 shrink-0 justify-end">
