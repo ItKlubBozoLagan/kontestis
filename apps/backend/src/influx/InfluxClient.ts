@@ -153,23 +153,12 @@ export type InfluxClient<T extends InfluxDataSchema> = {
         range?: DateRange,
         uniqueBy?: T[K]["tags"][number]
     ): Promise<InfluxAggregateNumberResult<"count">>;
-    aggregateLastPerWindow<K extends keyof T & string>(
-        measurement: K,
-        window: AllowedCountWindows,
-        tags?: Partial<Record<T[K]["tags"][number], string>>,
-        range?: DateRange
-    ): Promise<InfluxAggregateNumberResult<"last">>;
     totalInRange<K extends keyof T & string>(
         measurement: K,
         tags?: Partial<Record<T[K]["tags"][number], string>>,
         range?: DateRange,
         uniqueBy?: T[K]["tags"][number]
     ): Promise<bigint>;
-    lastNumberInRange<K extends keyof T & string>(
-        measurement: K,
-        tags?: Partial<Record<T[K]["tags"][number], string>>,
-        range?: DateRange
-    ): Promise<number>;
     // will add more complex delete mechanics as we need them
     dropMeasurement<K extends keyof T & string>(measurement: K): Promise<void>;
     flush(): Promise<void>;
@@ -387,28 +376,6 @@ export const createInfluxClient = <T extends InfluxDataSchema>(
 
             return formatAggregateNumberResult(result, "count");
         },
-        aggregateLastPerWindow: async <K extends keyof T & string>(
-            measurement: K,
-            window: AllowedCountWindows,
-            tags?: Partial<Record<T[K]["tags"][number], string>>,
-            range?: DateRange
-        ) => {
-            const query =
-                generateBaseQuery(measurement, tags, range) +
-                `
-                    |> group(columns: ["_start"])
-                    |> aggregateWindow(every: ${fluxExpression(
-                        window
-                    )}, fn: last, timeSrc: "_start")
-                    |> sort(columns: ["_time"], desc: true)                    
-                `;
-
-            debugFunction("[InfluxDB] Querying", query.toString());
-
-            const result = await influxReadApi.collectRows(query, defaultRowMapper);
-
-            return formatAggregateNumberResult(result, "last");
-        },
         totalInRange: async <K extends keyof T & string>(
             measurement: K,
             tags?: Partial<Record<T[K]["tags"][number], string>>,
@@ -439,24 +406,6 @@ export const createInfluxClient = <T extends InfluxDataSchema>(
             if (result.length !== 1) throw new Error("influx: totalInRange: invalid result length");
 
             return result[0]["_value"] as bigint;
-        },
-        lastNumberInRange: async <K extends keyof T & string>(
-            measurement: K,
-            tags?: Partial<Record<T[K]["tags"][number], string>>,
-            range?: DateRange
-        ) => {
-            const query = generateBaseQuery(measurement, tags, range) + "|> last()";
-
-            debugFunction("[InfluxDB] Querying", query.toString());
-
-            const result = await influxReadApi.collectRows(query, defaultRowMapper);
-
-            if (result.length === 0) return -1;
-
-            // TODO: unsafe assumption, fix
-            const value = result[0]["_value"] as number | InfluxUInteger;
-
-            return typeof value !== "number" ? Number(value.asBigInt) : value;
         },
         dropMeasurement: <K extends keyof T & string>(measurement: K) => {
             return influxDeleteApi.postDelete({

@@ -26,6 +26,7 @@ import {
 import { OrganisationMark } from "@/features/organisations/OrganisationMark";
 import { byRecency, useRecentOrganisations } from "@/features/organisations/recent";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { memberElo } from "@/lib/rank";
 import { cn } from "@/lib/utils";
 import { useOrganisationStore } from "@/stores/organisation";
 
@@ -117,7 +118,11 @@ const Row = ({
                 <span className="text-muted-foreground truncate text-xs">{meta}</span>
             </span>
             {item.membership && (
-                <RankBadge elo={item.membership.elo} showElo className="hidden sm:inline-flex" />
+                <RankBadge
+                    elo={memberElo(item.membership)}
+                    showElo
+                    className="hidden sm:inline-flex"
+                />
             )}
             {current && (
                 <span className="border-primary/40 bg-primary/10 text-primary shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium">

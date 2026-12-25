@@ -1,216 +1,107 @@
-import { Contest, DEFAULT_ELO, ProblemV2 } from "@kontestis/models";
+import { Snowflake } from "@kontestis/models";
 
-import { Database } from "../database/Database";
-import { Influx } from "../influx/Influx";
-import { createInfluxUInt } from "../influx/InfluxClient";
-import { computeELODifference, ContestMemberLeaderboardInfo } from "../lib/elo";
+import { inArray } from "../database/postgres/criteria";
+import {
+    estimateDifficulty,
+    MIN_RATED_PARTICIPANTS,
+    rateContest,
+    Rating,
+    UNRATED,
+} from "../lib/elo";
 import { Logger } from "../lib/logger";
-import { Redis } from "../redis/Redis";
-import { RedisKeys } from "../redis/RedisKeys";
-import { Repositories } from "../repositories/Repositories";
+import {
+    EloHistoryEntry,
+    RatedResult,
+    Repositories,
+    RepositoryRegistry,
+} from "../repositories/Repositories";
 import { R } from "../utils/remeda";
 
-const calculateSolvingProbability = (rating: number, difficulty: number) => {
-    return 1 / (1 + 10 ** ((difficulty - rating) / 400));
-};
-
-const calculatePrecision = (difficulty: number, solves: number[], notSolves: number[]) => {
-    const solvesLoss = solves.reduce(
-        (loss, elo) => loss * calculateSolvingProbability(elo, difficulty),
-        1
-    );
-
-    const notSolvesLoss = notSolves.reduce(
-        (loss, elo) => loss * (1 - calculateSolvingProbability(elo, difficulty)),
-        1
-    );
-
-    return notSolvesLoss * solvesLoss;
-};
-
-const calculateProblemDifficulties = (
-    problems: ProblemV2[],
-    problemPoints: number[],
-    leaderboard: ContestMemberLeaderboardInfo[]
+const updateDifficulties = async (
+    repositories: RepositoryRegistry,
+    contestId: Snowflake,
+    participants: (RatedResult & { rating: Rating })[]
 ) => {
-    return R.fromPairs(
-        problems.map((problem, ind) => {
-            const solvesElos = leaderboard
-                .filter((user) => user.problemPoints[ind] === problemPoints[ind])
-                .map((user) => user.currentGlobalElo);
-            const notSolvesElos = leaderboard
-                .filter((user) => user.problemPoints[ind] !== problemPoints[ind])
-                .map((user) => user.currentGlobalElo);
+    const problems = await repositories.problems.selectWithTotalPoints(contestId);
 
-            const delta = 0.1;
+    for (const problem of problems) {
+        if (problem.total_points === 0) continue;
 
-            let low = 400;
-            let high = Math.max(leaderboard[0].currentGlobalElo + 200, 400);
+        const difficulty = estimateDifficulty(
+            participants.map(({ rating, points }) => ({
+                elo: rating.elo,
+                solved: points?.[problem.id.toString()] === problem.total_points,
+            }))
+        );
 
-            while (high - low > 1) {
-                const mid = low + (high - low) / 2;
-
-                if (
-                    calculatePrecision(mid, solvesElos, notSolvesElos) <
-                    calculatePrecision(mid + delta, solvesElos, notSolvesElos)
-                ) {
-                    low = mid;
-                } else {
-                    high = mid;
-                }
-            }
-
-            const finalDifficulty = Math.round(high);
-            const roundedFinalDifficulty = Math.round(finalDifficulty / 100) * 100;
-
-            return [problem.id.toString(), roundedFinalDifficulty];
-        })
-    );
+        await repositories.problems.setDifficulty(problem.id, Math.round(difficulty / 100) * 100);
+    }
 };
 
-const handleContest = async (contest: Contest) => {
-    const cacheKey = RedisKeys.TASK_ELO_PROCESSING(contest.id);
+const inOrder = (a: RatedResult, b: RatedResult) =>
+    a.ended_at.getTime() - b.ended_at.getTime() || (a.contest_id < b.contest_id ? -1 : 1);
 
-    if (await Redis.exists(cacheKey)) return;
+/**
+ * Calculates the ratings of an organisation from its first contest on. A rating depends on the
+ * ones the opponents had, so a result that changes later (after a rejudge, for example) can reach
+ * everybody. Starting over always gives the same numbers, and takes well under a second.
+ */
+export const recalculateRatings = (organisationId: Snowflake) =>
+    Repositories.transaction(async (repositories) => {
+        const contests = await repositories.contests.lockRated(organisationId);
+        const [unchanged, changed] = R.partition(
+            contests,
+            (contest) => contest.ratings_applied || contest.results_frozen
+        ).map((part) => part.map((contest) => contest.id));
 
-    await Redis.set(cacheKey, contest.id.toString(), { EX: 60 });
+        const results = [
+            ...(await repositories.organisation_members.selectEloHistoryResults(unchanged)),
+            ...(await repositories.contest_members.selectRatedResults(changed)),
+        ];
+        const byContest = R.groupBy(results, (result) => result.contest_id.toString());
 
-    const members = await Repositories.contest_members.selectEloParticipants(
-        contest.id,
-        contest.organisation_id,
-        DEFAULT_ELO
-    );
+        const ratings = new Map<Snowflake, Rating>();
+        const history: EloHistoryEntry[] = [];
 
-    if (members.length === 0) return;
+        for (const contestResults of Object.values(byContest).sort(([a], [b]) => inOrder(a, b))) {
+            if (contestResults.length < MIN_RATED_PARTICIPANTS) continue;
 
-    const usersWithElo = members.map((member) => ({
-        id: member.user_id,
-        organisationMemberId: member.organisation_member_id,
-        elo: member.organisation_elo,
-    }));
+            const [{ contest_id: contestId, ended_at }] = contestResults;
+            const participants = contestResults.map((result) => ({
+                ...result,
+                rating: ratings.get(result.user_id) ?? UNRATED,
+            }));
 
-    const problems = await Repositories.problems.selectWithTotalPoints(contest.id);
-    const problemPoints = problems.map((problem) => problem.total_points);
+            if (changed.includes(contestId))
+                await updateDifficulties(repositories, contestId, participants);
 
-    const leaderboard = members
-        .map((member) => ({
-            user_id: member.user_id,
-            currentGlobalElo: member.organisation_elo,
-            problemPoints: Array.from<number>({ length: problems.length })
-                .fill(0)
-                .concat(Object.values(member.score ?? {}))
-                .slice(-problems.length),
-        }))
-        .sort((a, b) => b.currentGlobalElo - a.currentGlobalElo);
+            for (const [index, rating] of rateContest(participants).entries()) {
+                const { user_id, score } = participants[index];
 
-    const threshold = Math.min(leaderboard.length, 3 * Math.sqrt(leaderboard.length));
-
-    const eloValuesAfterChange = leaderboard.map((user) => ({
-        user_id: user.user_id.toString(),
-        newGlobalElo: Math.max(
-            0,
-            user.currentGlobalElo +
-                computeELODifference(
-                    leaderboard.find((it) => it.user_id === user.user_id)!,
-                    problemPoints,
-                    leaderboard.filter((it) => it.user_id !== user.user_id)
-                )
-        ),
-    }));
-
-    const ratingSumBeforeChange = leaderboard.reduce((sum, user, index) => {
-        return index < threshold ? sum + user.currentGlobalElo : sum;
-    }, 0);
-
-    const ratingSumAfterChange = eloValuesAfterChange.reduce((sum, user, index) => {
-        return index < threshold ? sum + user.newGlobalElo : sum;
-    }, 0);
-
-    const finalNewRatings = eloValuesAfterChange.map((user, index) => ({
-        id: user.user_id.toString(),
-        elo: Math.trunc(
-            index < threshold
-                ? user.newGlobalElo * (ratingSumBeforeChange / ratingSumAfterChange)
-                : user.newGlobalElo
-        ),
-    }));
-
-    const newUserEloValues = R.fromPairs(
-        finalNewRatings.map((user) => [user.id.toString(), user.elo])
-    );
-
-    const problemDifficulties = calculateProblemDifficulties(problems, problemPoints, leaderboard);
-
-    await Promise.all(
-        Object.entries(problemDifficulties).map(async ([problemId, difficulty]) => {
-            const id = BigInt(problemId);
-            const problem = await Database.selectOneFrom("problems", ["tags"], { id });
-
-            if (!problem) return;
-
-            await Database.update(
-                "problems",
-                { tags: [...problem.tags, `*${difficulty}`] },
-                { id }
-            );
-        })
-    );
-
-    await Promise.all([
-        ...usersWithElo.map((user) =>
-            Database.update(
-                "organisation_members",
-                {
-                    elo: newUserEloValues[user.id.toString()],
-                },
-                {
-                    id: user.organisationMemberId,
-                    user_id: user.id,
-                    organisation_id: contest.organisation_id,
-                }
-            )
-        ),
-        Influx.insertMany(
-            usersWithElo.map((user) =>
-                Influx.createLine(
-                    "elo",
-                    { userId: user.id.toString(), orgId: contest.organisation_id.toString() },
-                    { score: createInfluxUInt(newUserEloValues[user.id.toString()]) }
-                )
-            )
-        ),
-    ]);
-
-    await Database.update(
-        "contests",
-        {
-            elo_applied: true,
-        },
-        {
-            id: contest.id,
+                ratings.set(user_id, rating);
+                history.push({ contest_id: contestId, user_id, ended_at, score, elo: rating.elo });
+            }
         }
-    );
 
-    await Redis.del(cacheKey);
+        await repositories.organisation_members.replaceRatings(organisationId, ratings);
+        await repositories.organisation_members.replaceEloHistory(organisationId, history);
+        await repositories.contests.update(
+            { ratings_applied: true },
+            { id: inArray(...contests.map((contest) => contest.id)), ratings_applied: false }
+        );
+    });
+
+export const updateRatings = async () => {
+    for (const organisationId of await Repositories.contests.selectOrganisationsToRate()) {
+        Logger.info(`Calculating the ratings of organisation ${organisationId}`);
+
+        await recalculateRatings(organisationId).catch((error) =>
+            Logger.error("Rating calculation failed:", error)
+        );
+    }
 };
 
 export const startEloTask = async () => {
     Logger.info("Started ELO task");
-    setInterval(async () => {
-        const potentiallyPending = await Database.selectFrom("contests", "*", {
-            elo_applied: false,
-        });
-
-        const toDo = potentiallyPending.filter(
-            (contest) =>
-                Date.now() >= contest.start_time.getTime() + contest.duration_seconds * 1000 &&
-                contest.official
-        );
-
-        Logger.debug(
-            "Computing ELO for",
-            toDo.map((it) => it.id)
-        );
-        await Promise.all(toDo.map(handleContest)).catch(console.error);
-    }, 60 * 1000);
+    setInterval(() => updateRatings().catch(console.error), 60 * 1000);
 };

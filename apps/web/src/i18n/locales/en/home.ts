@@ -22,6 +22,7 @@ export const home = {
         rating: "Rating",
         toNext: "{{points}} to {{rank}}",
         topRank: "Highest rank reached",
+        unrated: "You get a rating after your first official contest.",
         solved: "Solved",
         problems: "problems in this organisation",
         accuracy: "Accepted",

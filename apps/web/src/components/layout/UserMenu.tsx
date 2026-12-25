@@ -19,6 +19,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { type Language, LANGUAGES } from "@/i18n/i18n";
+import { memberElo } from "@/lib/rank";
 import { cn } from "@/lib/utils";
 import { useOrganisationStore } from "@/stores/organisation";
 import { useSessionStore } from "@/stores/session";
@@ -128,7 +129,7 @@ const Identity = ({ temporary }: { temporary: boolean }) => {
                     <span className="text-muted-foreground truncate text-xs">{user.email}</span>
                 </div>
                 {!temporary && membership && (
-                    <RankBadge elo={membership.elo} showElo className="w-fit" />
+                    <RankBadge elo={memberElo(membership)} showElo className="w-fit" />
                 )}
             </div>
         </div>

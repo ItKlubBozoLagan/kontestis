@@ -29,23 +29,14 @@ const Chip = ({
 );
 
 /** The rating as the page's one big number, with how far the next rank is. */
-const Rating = ({
-    elo,
-    organisation,
-    member,
-}: {
-    elo: number;
-    organisation: string;
-    member: boolean;
-}) => {
+const Rating = ({ elo }: { elo: number }) => {
     const { t } = useTranslation();
     const rank = rankFromElo(elo);
     const upcoming = nextRank(elo);
     const progress = upcoming ? (elo - rank.min) / (upcoming.min - rank.min) : 1;
 
     return (
-        <div className="flex flex-col gap-2 md:items-end">
-            <span className="eyebrow">{t("account.rating.label", { organisation })}</span>
+        <>
             <span className="flex items-baseline gap-2.5">
                 <span className="font-mono text-5xl leading-none font-semibold tracking-tight tabular-nums sm:text-6xl">
                     {elo}
@@ -62,17 +53,30 @@ const Rating = ({
                     />
                 </span>
                 <span className="text-muted-foreground text-xs md:text-right">
-                    {!member && t("account.rating.guest")}
-                    {member &&
-                        (upcoming
-                            ? t("account.rating.toNext", {
-                                  points: upcoming.min - elo,
-                                  rank: t(`ranks.${upcoming.name}`),
-                              })
-                            : t("account.rating.top"))}
+                    {upcoming
+                        ? t("account.rating.toNext", {
+                              points: upcoming.min - elo,
+                              rank: t(`ranks.${upcoming.name}`),
+                          })
+                        : t("account.rating.top")}
                 </span>
             </span>
-        </div>
+        </>
+    );
+};
+
+const Unrated = ({ member }: { member: boolean }) => {
+    const { t } = useTranslation();
+
+    return (
+        <>
+            <span className="text-muted-foreground text-3xl leading-none font-semibold tracking-tight">
+                {t("ranks.unrated")}
+            </span>
+            <span className="text-muted-foreground max-w-64 text-xs md:text-right">
+                {t(member ? "account.rating.unrated" : "account.rating.guest")}
+            </span>
+        </>
     );
 };
 
@@ -154,11 +158,12 @@ export const ProfileHero = ({
     organisation?: Organisation;
     /** `null` for a site admin looking around an organisation they are not a member of. */
     membership?: OrganisationMember | null;
-    elo: number;
+    /** Undefined before the first rated contest. */
+    elo: number | undefined;
     entries: ContestEntry[];
 }) => {
     const { t } = useTranslation();
-    const rank = rankFromElo(elo);
+    const ring = elo === undefined ? "var(--border)" : rankFromElo(elo).color;
     const role = organisation && membership ? memberRole(membership, organisation) : undefined;
 
     return (
@@ -168,7 +173,7 @@ export const ProfileHero = ({
                 <div className="flex min-w-0 items-start gap-4 sm:gap-5">
                     <span
                         className="shrink-0 rounded-full p-[3px]"
-                        style={{ boxShadow: `inset 0 0 0 2px ${rank.color}` }}
+                        style={{ boxShadow: `inset 0 0 0 2px ${ring}` }}
                     >
                         <UserAvatar
                             name={user.full_name}
@@ -216,11 +221,17 @@ export const ProfileHero = ({
                         </div>
                     </div>
                 </div>
-                <Rating
-                    elo={elo}
-                    organisation={organisation?.name ?? "…"}
-                    member={membership !== null}
-                />
+                <div className="flex flex-col gap-2 md:items-end">
+                    <span className="eyebrow">
+                        {t("account.rating.label", { organisation: organisation?.name ?? "…" })}
+                    </span>
+                    {elo === undefined ? (
+                        // nothing until the membership is known, so a rating isn't denied at first
+                        membership !== undefined && <Unrated member={membership !== null} />
+                    ) : (
+                        <Rating elo={elo} />
+                    )}
+                </div>
             </div>
             <TrackRecord entries={entries} />
         </section>

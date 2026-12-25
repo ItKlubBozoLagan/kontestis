@@ -44,10 +44,10 @@ const Marker = ({ state, color }: { state: Rung; color: string }) => {
 };
 
 /** What the rung means for the viewer: done, standing here, or how far away. */
-const Note = ({ state, elo, min }: { state: Rung; elo: number; min: number }) => {
+const Note = ({ state, elo, min }: { state: Rung; elo: number | undefined; min: number }) => {
     const { t } = useTranslation();
 
-    if (state === "ahead") return null;
+    if (elo === undefined || state === "ahead") return null;
 
     if (state === "reached")
         return (
@@ -72,15 +72,16 @@ const Note = ({ state, elo, min }: { state: Rung; elo: number; min: number }) =>
 /**
  * Every rank as a ladder, highest on top: the rungs already climbed, the one the viewer stands
  * on and how far the next one is. The rail between two rungs fills up as the rating approaches
- * the upper one, so "almost there" is visible without reading a number.
+ * the upper one, so "almost there" is visible without reading a number. Somebody who is unrated
+ * isn't on the ladder yet.
  */
-export const RankLadder = ({ elo, className }: { elo: number; className?: string }) => {
+export const RankLadder = ({ elo, className }: { elo: number | undefined; className?: string }) => {
     const { t } = useTranslation();
-    const current = RANKS.findIndex((rank) => rank.name === rankFromElo(elo).name);
-    const upcoming = nextRank(elo);
-    const progress = upcoming
-        ? (elo - RANKS[current].min) / (upcoming.min - RANKS[current].min)
-        : 1;
+    const rank = elo === undefined ? undefined : rankFromElo(elo);
+    const upcoming = elo === undefined ? undefined : nextRank(elo);
+    const current = rank ? RANKS.indexOf(rank) : Number.NEGATIVE_INFINITY;
+    const progress =
+        elo !== undefined && rank && upcoming ? (elo - rank.min) / (upcoming.min - rank.min) : 1;
     // how much of the climb from a rung to the one above is behind the viewer
     const climbed: Record<Rung, number> = { reached: 1, current: progress, next: 0, ahead: 0 };
 
@@ -90,13 +91,13 @@ export const RankLadder = ({ elo, className }: { elo: number; className?: string
                 <h2 className="eyebrow">{t("account.ladder.title")}</h2>
             </header>
             <ol className="flex flex-col px-2 pt-2">
-                {RANKS.map((rank, index) => {
+                {RANKS.map((rung, index) => {
                     const state = rungState(index, current);
                     const ceiling = RANKS[index + 1]?.min;
 
                     return (
                         <li
-                            key={rank.name}
+                            key={rung.name}
                             aria-current={state === "current" ? "step" : undefined}
                             style={{ order: RANKS.length - index }}
                             className={cn(
@@ -113,12 +114,12 @@ export const RankLadder = ({ elo, className }: { elo: number; className?: string
                                         className="absolute inset-x-0 bottom-0 transition-[height] duration-700"
                                         style={{
                                             height: `${climbed[state] * 100}%`,
-                                            backgroundColor: rank.color,
+                                            backgroundColor: rung.color,
                                         }}
                                     />
                                 </span>
                             )}
-                            <Marker state={state} color={rank.color} />
+                            <Marker state={state} color={rung.color} />
                             <span
                                 className={cn(
                                     "flex min-w-0 flex-1 flex-col leading-tight",
@@ -127,17 +128,17 @@ export const RankLadder = ({ elo, className }: { elo: number; className?: string
                             >
                                 <span
                                     className="truncate text-sm font-semibold"
-                                    style={{ color: rankInk(rank.color) }}
+                                    style={{ color: rankInk(rung.color) }}
                                 >
-                                    {t(`ranks.${rank.name}`)}
+                                    {t(`ranks.${rung.name}`)}
                                 </span>
                                 <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
                                     {ceiling === undefined
-                                        ? `${rank.min}+`
-                                        : `${rank.min}–${ceiling - 1}`}
+                                        ? `${rung.min}+`
+                                        : `${rung.min}–${ceiling - 1}`}
                                 </span>
                             </span>
-                            <Note state={state} elo={elo} min={rank.min} />
+                            <Note state={state} elo={elo} min={rung.min} />
                         </li>
                     );
                 })}

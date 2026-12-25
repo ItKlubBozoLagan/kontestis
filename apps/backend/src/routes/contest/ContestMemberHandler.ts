@@ -118,6 +118,8 @@ ContestMemberHandler.patch("/:user_id", async (req, res) => {
         { contest_permissions: newPermissions },
         { user_id: targetId, contest_id: contest.id, id: targetMember.id }
     );
+    // people who run a contest aren't rated in it
+    await Repositories.contests.resultsChanged(contest.id);
 
     return respond(res, StatusCodes.OK);
 });
@@ -140,6 +142,7 @@ ContestMemberHandler.delete("/:user_id", async (req, res) => {
         user_id: targetId,
         contest_id: contest.id,
     });
+    await Repositories.contests.resultsChanged(contest.id);
 
     return respond(res, StatusCodes.OK);
 });

@@ -5,8 +5,7 @@ import { Repositories, RepositoryRegistry } from "../repositories/Repositories";
 
 /**
  * Submissions, exam grades and the leaderboard all store points, so a change to a problem has to
- * reach every one of them. That goes for finished contests too, but ratings that were already
- * applied stay as they are.
+ * reach every one of them. That goes for finished contests too, and the ratings follow.
  */
 const recalculate = async (
     repositories: RepositoryRegistry,
@@ -17,6 +16,10 @@ const recalculate = async (
 
     await repositories.exam_final_submissions.followSubmissions(changes);
     await repositories.contest_members.refreshScores(problemId);
+
+    const problem = await repositories.problems.selectOne(["contest_id"], { id: problemId });
+
+    if (problem) await repositories.contests.resultsChanged(problem.contest_id);
 };
 
 export const updateCluster = (cluster: Cluster, changes: Partial<Cluster>) =>

@@ -69,7 +69,6 @@ const MemberBox: FC<MemberBoxProperties> = ({ member, organisation, editorPermis
                 onSave={(permissions) => {
                     modifyMutation.mutate({
                         permissions: BigInt(permissions),
-                        elo: member.elo,
                     });
                 }}
             />

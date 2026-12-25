@@ -81,10 +81,9 @@ export const useUpdateOrganisationMember = (organisationId: bigint) => {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: ({ userId, ...body }: { userId: bigint; permissions: bigint; elo: number }) =>
+        mutationFn: ({ userId, permissions }: { userId: bigint; permissions: bigint }) =>
             api.patch(`/organisation/${organisationId}/member/${userId}`, {
-                permissions: body.permissions.toString(),
-                elo: body.elo,
+                permissions: permissions.toString(),
             }),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ["organisations"] }),
     });

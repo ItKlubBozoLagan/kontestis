@@ -471,6 +471,7 @@ export default {
             admin: "Administrator",
             organisationAdmin: "Org. Administrator",
             owner: "Vlasnik",
+            unrated: "Bez rejtinga",
         },
         aaiedu: {
             title: "Povezan AAI@Edu račun",

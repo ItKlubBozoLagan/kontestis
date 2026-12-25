@@ -474,6 +474,7 @@ const I18nEn = {
             admin: "Admin",
             organisationAdmin: "Org. Admin",
             owner: "Owner",
+            unrated: "Unrated",
         },
         aaiedu: {
             title: "Linked AAI@Edu account",

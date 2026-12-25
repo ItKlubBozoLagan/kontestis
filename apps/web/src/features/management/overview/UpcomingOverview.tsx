@@ -93,7 +93,7 @@ const Registered = ({ contestId, rows }: { contestId: bigint; rows: StandingRow[
                             key={row.id.toString()}
                             className="flex items-center gap-2.5 px-2 py-1.5 text-sm"
                         >
-                            {row.elo !== undefined && <RankDot elo={row.elo} />}
+                            <RankDot elo={row.elo} />
                             <span className="min-w-0 flex-1 truncate">{row.full_name}</span>
                         </li>
                     ))}

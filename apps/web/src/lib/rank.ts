@@ -1,3 +1,5 @@
+import type { OrganisationMember } from "@kontestis/models";
+
 export const RANKS = [
     { name: "rookie", min: 0, color: "#737373" },
     { name: "apprentice", min: 800, color: "#65c53a" },
@@ -14,3 +16,7 @@ export const rankFromElo = (elo: number) =>
     [...RANKS].reverse().find((rank) => elo >= rank.min) ?? RANKS[0];
 
 export const nextRank = (elo: number) => RANKS.find((rank) => rank.min > elo);
+
+/** The rating of a member, or nothing before their first rated contest. */
+export const memberElo = (member?: Pick<OrganisationMember, "elo" | "rated_contests"> | null) =>
+    member?.rated_contests ? member.elo : undefined;

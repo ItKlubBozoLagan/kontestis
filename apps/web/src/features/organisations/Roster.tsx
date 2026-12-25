@@ -35,6 +35,7 @@ import {
 } from "@/features/organisations/MemberRow";
 import { matchesSearch, type MemberRole, memberRole } from "@/features/organisations/model";
 import { canInOrganisation } from "@/lib/permissions";
+import { memberElo } from "@/lib/rank";
 
 type Filter = "all" | "staff" | "members";
 type Sort = "role" | "name" | "rating" | "domain";
@@ -50,7 +51,8 @@ const byName = (a: Entry, b: Entry) => a.member.full_name.localeCompare(b.member
 const sorters: Record<Sort, (a: Entry, b: Entry) => number> = {
     role: (a, b) => roleOrder[a.role] - roleOrder[b.role] || byName(a, b),
     name: byName,
-    rating: (a, b) => b.member.elo - a.member.elo || byName(a, b),
+    // people without a rating come last
+    rating: (a, b) => (memberElo(b.member) ?? -1) - (memberElo(a.member) ?? -1) || byName(a, b),
     domain: (a, b) => a.member.email_domain.localeCompare(b.member.email_domain) || byName(a, b),
 };
 
@@ -140,12 +142,7 @@ const useRosterControl = (organisation: Organisation, members: OrganisationMembe
     const saved = { onSuccess: () => toast.success(t("organisations.manage.members.saved")) };
     const actions: MemberActions = {
         savePermissions: (member, permissions) =>
-            update.mutateAsync({ userId: member.user_id, permissions, elo: member.elo }, saved),
-        saveElo: (member, elo) =>
-            update.mutateAsync(
-                { userId: member.user_id, permissions: BigInt(member.permissions), elo },
-                saved
-            ),
+            update.mutateAsync({ userId: member.user_id, permissions }, saved),
         remove: (member) =>
             remove.mutateAsync(member.user_id, {
                 onSuccess: () => toast.success(t("organisations.manage.members.removed")),

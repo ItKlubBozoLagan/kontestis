@@ -1,4 +1,5 @@
 export const ranks = {
+    unrated: "Unrated",
     rookie: "Rookie",
     apprentice: "Apprentice",
     journeyman: "Journeyman",

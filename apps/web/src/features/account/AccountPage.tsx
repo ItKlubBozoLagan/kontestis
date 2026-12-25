@@ -1,4 +1,3 @@
-import { DEFAULT_ELO } from "@kontestis/models";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -14,6 +13,7 @@ import { ProfileHero } from "@/features/account/ProfileHero";
 import { RankLadder } from "@/features/account/RankLadder";
 import { SignInPanel } from "@/features/account/SignInPanel";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { memberElo } from "@/lib/rank";
 import { useOrganisationStore } from "@/stores/organisation";
 
 const split = "grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]";
@@ -35,7 +35,7 @@ export const AccountPage = () => {
 
     usePageTitle(t("account.title"));
 
-    const elo = membership?.elo ?? DEFAULT_ELO;
+    const elo = memberElo(membership);
 
     return (
         <div className="animate-rise mx-auto flex w-full max-w-[1040px] flex-col gap-6">

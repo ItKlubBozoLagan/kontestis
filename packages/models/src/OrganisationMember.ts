@@ -16,7 +16,12 @@ export type OrganisationMemberV3 = OrganisationMemberV2 & {
     permissions: PermissionData;
 };
 
-export type OrganisationMember = OrganisationMemberV3;
+export type OrganisationMemberV4 = OrganisationMemberV3 & {
+    /** How many contests `elo` is based on. With none, the member is unrated. */
+    rated_contests: number;
+};
+
+export type OrganisationMember = OrganisationMemberV4;
 
 export type OrganisationMemberWithInfo = OrganisationMember & {
     email_domain: string;

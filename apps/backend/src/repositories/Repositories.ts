@@ -4,15 +4,19 @@ import {
     AdminContestListItem,
     AdminUserListItem,
     ClusterSubmissionDetails,
+    ContestMemberPermissions,
+    DEFAULT_ELO,
     OrganisationOverview,
     ProblemSummary,
 } from "@kontestis/models";
+import { EMPTY_PERMISSIONS, grantPermission } from "permissio";
 import { PoolClient } from "pg";
 import { QueryResultRow } from "pg";
 
 import { Database } from "../database/Database";
 import { Criteria, Runner } from "../database/postgres/PostgresDatabase";
 import { KontestisTables, TableName } from "../database/postgres/tables";
+import { Rating } from "../lib/elo";
 
 type TableRow<Table extends TableName> = KontestisTables[Table];
 
@@ -26,14 +30,22 @@ export type ContestLeaderboardRow = KontestisTables["contest_members"] & {
     user_permissions: KontestisTables["users"]["permissions"] | null;
     edu_full_name: string | null;
     edu_email: string | null;
+    /** Null for somebody who is unrated or not a member of the organisation. */
     organisation_elo: number | null;
     best_submission_ids: Record<string, string>;
 };
 
-export type EloParticipant = KontestisTables["contest_members"] & {
-    organisation_member_id: bigint;
-    organisation_elo: number;
+/** What somebody achieved in a contest that counts for ratings. */
+export type RatedResult = {
+    contest_id: bigint;
+    user_id: bigint;
+    ended_at: Date;
+    score: number;
+    /** The score per problem. Not kept once the contest is rated. */
+    points?: Record<string, number>;
 };
+
+export type EloHistoryEntry = Omit<RatedResult, "points"> & { elo: number };
 
 export type OrganisationMemberWithUserInfo = KontestisTables["organisation_members"] & {
     full_name: string;
@@ -293,6 +305,7 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
                  SELECT members.elo
                  FROM organisation_members members
                  WHERE members.organisation_id = $2 AND members.user_id = cm.user_id
+                   AND members.rated_contests > 0
                  ORDER BY members.id
                  LIMIT 1
              ) organisation_member ON true
@@ -301,38 +314,53 @@ class ContestMemberRepository extends TableRepository<"contest_members"> {
         );
     }
 
-    selectEloParticipants(
-        contestId: bigint,
-        organisationId: bigint,
-        defaultElo: number
-    ): Promise<EloParticipant[]> {
+    /**
+     * The current results of contests for the ratings: everybody who submitted something, except
+     * for the people who run the contest.
+     */
+    selectRatedResults(contestIds: bigint[]): Promise<RatedResult[]> {
         return this.query(
-            `SELECT cm.*,
-                    organisation_member.id AS organisation_member_id,
-                    COALESCE(organisation_member.elo, $3) AS organisation_elo,
-                    COALESCE((
-                        SELECT jsonb_object_agg(scores.problem_id::text, scores.score)
-                        FROM contest_member_scores scores
-                        WHERE (scores.contest_member_id, scores.contest_id, scores.user_id) =
-                              (cm.id, cm.contest_id, cm.user_id)
-                    ), '{}'::jsonb) AS score,
-                    COALESCE((
-                        SELECT jsonb_object_agg(scores.problem_id::text, scores.score)
-                        FROM contest_member_exam_scores scores
-                        WHERE (scores.contest_member_id, scores.contest_id, scores.user_id) =
-                              (cm.id, cm.contest_id, cm.user_id)
-                    ), '{}'::jsonb) AS exam_score
-             FROM contest_members cm
-             JOIN users u ON u.id = cm.user_id
-             JOIN LATERAL (
-                 SELECT members.id, members.elo
-                 FROM organisation_members members
-                 WHERE members.organisation_id = $2 AND members.user_id = cm.user_id
-                 ORDER BY members.id
-                 LIMIT 1
-             ) organisation_member ON true
-             WHERE cm.contest_id = $1`,
-            [contestId, organisationId, defaultElo]
+            `WITH contestants AS (
+                 SELECT contest_id, user_id
+                 FROM contest_members
+                 WHERE contest_id = ANY($1::bigint[])
+                 GROUP BY contest_id, user_id
+                 HAVING bit_or(COALESCE(contest_permissions, 0)) & ~$2::bigint = 0
+             ), points AS (
+                 SELECT scores.contest_id, scores.user_id, scores.problem_id, MAX(scores.score) AS score
+                 FROM contest_member_scores scores
+                 JOIN problems ON problems.id = scores.problem_id
+                              AND problems.contest_id = scores.contest_id
+                 WHERE scores.contest_id = ANY($1::bigint[])
+                 GROUP BY scores.contest_id, scores.user_id, scores.problem_id
+             )
+             SELECT contestants.contest_id,
+                    contestants.user_id,
+                    ends.ended_at,
+                    COALESCE(SUM(points.score), 0)::integer AS score,
+                    COALESCE(
+                        jsonb_object_agg(points.problem_id::text, points.score)
+                            FILTER (WHERE points.problem_id IS NOT NULL),
+                        '{}'::jsonb
+                    ) AS points
+             FROM contestants
+             JOIN contests ON contests.id = contestants.contest_id
+             CROSS JOIN LATERAL (
+                 SELECT contests.start_time
+                        + contests.duration_seconds * interval '1 second' AS ended_at
+             ) ends
+             LEFT JOIN points USING (contest_id, user_id)
+             GROUP BY contestants.contest_id, contestants.user_id, contests.start_time, ends.ended_at
+             HAVING COUNT(points.problem_id) > 0 OR EXISTS (
+                 SELECT 1
+                 FROM submissions
+                 JOIN problems ON problems.id = submissions.problem_id
+                 WHERE problems.contest_id = contestants.contest_id
+                   AND submissions.user_id = contestants.user_id
+                   AND submissions.created_at BETWEEN contests.start_time AND ends.ended_at
+             )
+             ORDER BY contestants.contest_id, contestants.user_id`,
+            [contestIds, grantPermission(EMPTY_PERMISSIONS, ContestMemberPermissions.VIEW)]
         );
     }
 }
@@ -370,6 +398,72 @@ class ContestRepository extends TableRepository<"contests"> {
              FROM contests
              LEFT JOIN organisations ON organisations.id = contests.organisation_id
              ORDER BY contests.start_time DESC`
+        );
+    }
+
+    /** Call this after a change that can affect ratings. */
+    async resultsChanged(contestId: bigint): Promise<void> {
+        await this.query(
+            "UPDATE contests SET ratings_applied = false WHERE id = $1 AND NOT results_frozen",
+            [contestId]
+        );
+    }
+
+    /**
+     * Call this before a contest moves. One that starts again after it has been rated, which is
+     * done to let people practise on it, keeps the results it was rated with from then on.
+     */
+    async freezeResults(contestId: bigint, newStart: Date): Promise<void> {
+        await this.query(
+            `UPDATE contests
+             SET results_frozen = true
+             WHERE id = $1 AND EXISTS (
+                 SELECT 1 FROM elo_history WHERE contest_id = $1 AND ended_at <= $2
+             )`,
+            [contestId, newStart]
+        );
+    }
+
+    /**
+     * Organisations with a contest that isn't in the ratings yet, or that changed since. Contests
+     * that were rated count even if they aren't official or finished any more, because then they
+     * have to be taken out. Somebody who joins the organisation again gets their rating back.
+     */
+    async selectOrganisationsToRate(): Promise<bigint[]> {
+        const rows = await this.query<{ organisation_id: bigint }>(
+            `SELECT organisation_id
+             FROM contests
+             WHERE NOT ratings_applied
+               AND ((official AND start_time + duration_seconds * interval '1 second' <= now())
+                    OR EXISTS (SELECT 1 FROM elo_history WHERE contest_id = contests.id))
+             UNION
+             SELECT organisation_id
+             FROM elo_history
+             JOIN contests ON contests.id = elo_history.contest_id
+             JOIN organisation_members USING (organisation_id, user_id)
+             WHERE organisation_members.rated_contests = 0`
+        );
+
+        return rows.map((row) => row.organisation_id);
+    }
+
+    /**
+     * The contests that count for the ratings of an organisation. They are locked until the end of
+     * the transaction, so a result that changes in the meantime clears `ratings_applied` after it
+     * was set, not before.
+     */
+    lockRated(organisationId: bigint): Promise<KontestisTables["contests"][]> {
+        return this.query(
+            `SELECT *
+             FROM contests
+             WHERE organisation_id = $1
+               AND official
+               AND (ratings_applied
+                    OR results_frozen
+                    OR start_time + duration_seconds * interval '1 second' <= now())
+             ORDER BY id
+             FOR NO KEY UPDATE`,
+            [organisationId]
         );
     }
 
@@ -437,6 +531,79 @@ class OrganisationMemberRepository extends TableRepository<"organisation_members
              JOIN users ON users.id = members.user_id
              WHERE members.organisation_id = $1`,
             [organisationId]
+        );
+    }
+
+    /** Sets the rating of every member. The ones without a new rating become unrated. */
+    async replaceRatings(organisationId: bigint, ratings: Map<bigint, Rating>): Promise<void> {
+        const values = [...ratings.values()];
+
+        await this.query(
+            `UPDATE organisation_members members
+             SET elo = COALESCE(ratings.elo, $2),
+                 rated_contests = COALESCE(ratings.rated_contests, 0)
+             FROM organisation_members current
+             LEFT JOIN unnest($3::bigint[], $4::integer[], $5::integer[])
+                 AS ratings(user_id, elo, rated_contests) ON ratings.user_id = current.user_id
+             WHERE current.organisation_id = $1
+               AND (members.id, members.user_id, members.organisation_id) =
+                   (current.id, current.user_id, current.organisation_id)
+               AND (members.elo, members.rated_contests) IS DISTINCT FROM
+                   (COALESCE(ratings.elo, $2), COALESCE(ratings.rated_contests, 0))`,
+            [
+                organisationId,
+                DEFAULT_ELO,
+                [...ratings.keys()],
+                values.map((rating) => rating.elo),
+                values.map((rating) => rating.rated_contests),
+            ]
+        );
+    }
+
+    async replaceEloHistory(organisationId: bigint, history: EloHistoryEntry[]): Promise<void> {
+        await this.query(
+            `DELETE FROM elo_history
+             USING contests
+             WHERE contests.id = elo_history.contest_id AND contests.organisation_id = $1`,
+            [organisationId]
+        );
+        await this.query(
+            `INSERT INTO elo_history (contest_id, user_id, ended_at, score, elo)
+             SELECT *
+             FROM unnest($1::bigint[], $2::bigint[], $3::timestamptz[], $4::integer[], $5::integer[])`,
+            [
+                history.map((entry) => entry.contest_id),
+                history.map((entry) => entry.user_id),
+                history.map((entry) => entry.ended_at),
+                history.map((entry) => entry.score),
+                history.map((entry) => entry.elo),
+            ]
+        );
+    }
+
+    /** The rating after each rated contest, oldest first. */
+    selectEloHistory(
+        organisationId: bigint,
+        userId: bigint
+    ): Promise<{ time: Date; elo: number }[]> {
+        return this.query(
+            `SELECT elo_history.ended_at AS time, elo_history.elo
+             FROM elo_history
+             JOIN contests ON contests.id = elo_history.contest_id
+             WHERE contests.organisation_id = $1 AND elo_history.user_id = $2
+             ORDER BY time, contests.id`,
+            [organisationId, userId]
+        );
+    }
+
+    /** The results that contests were rated with. */
+    selectEloHistoryResults(contestIds: bigint[]): Promise<RatedResult[]> {
+        return this.query(
+            `SELECT contest_id, user_id, ended_at, score
+             FROM elo_history
+             WHERE contest_id = ANY($1::bigint[])
+             ORDER BY contest_id, user_id`,
+            [contestIds]
         );
     }
 }
@@ -674,6 +841,17 @@ class ProblemRepository extends TableRepository<"problems"> {
         );
 
         return problem;
+    }
+
+    /** Replaces the `*1400` style tag of a problem. */
+    async setDifficulty(problemId: bigint, difficulty: number): Promise<void> {
+        await this.query("DELETE FROM problem_tags WHERE problem_id = $1 AND tag ~ '^\\*\\d+$'", [
+            problemId,
+        ]);
+        await this.query("INSERT INTO problem_tags (problem_id, tag) VALUES ($1, $2)", [
+            problemId,
+            `*${difficulty}`,
+        ]);
     }
 
     selectWithTotalPoints(contestId: bigint): Promise<ProblemWithTotalPoints[]> {

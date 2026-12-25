@@ -4,6 +4,7 @@ import {
     ContestChatMessage,
     ContestMember,
     ContestQuestion,
+    ContestV9,
     EduUser,
     ExamFinalSubmission,
     ExamGradingScale,
@@ -17,7 +18,6 @@ import {
     TemporaryUser,
 } from "@kontestis/models";
 import { ClusterSubmission } from "@kontestis/models";
-import { Contest } from "@kontestis/models";
 import { Submission } from "@kontestis/models";
 import { Testcase } from "@kontestis/models";
 import { TestcaseSubmission } from "@kontestis/models";
@@ -87,7 +87,7 @@ import { runPostgresMigrations } from "./postgres/runMigrations";
 
 export const LegacyDatabase = new ScylloClient<{
     users: User;
-    contests: Contest;
+    contests: ContestV9;
     problems: Problem;
     clusters: Cluster;
     testcases: Testcase;

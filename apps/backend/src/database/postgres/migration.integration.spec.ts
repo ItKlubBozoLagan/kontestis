@@ -102,26 +102,6 @@ describeSnapshot("production snapshot migration", () => {
         expect(BigInt(leaderboard.length)).toBe(memberCount);
         expect(leaderboard.every((member) => member.user_full_name !== null)).toBe(true);
 
-        const participants = await Repositories.contest_members.selectEloParticipants(
-            contestId,
-            organisationId,
-            1000
-        );
-        const expectedParticipants = await Database.rawWithParams<{ count: bigint }>(
-            `SELECT COUNT(*)::bigint AS count
-             FROM contest_members members
-             JOIN users ON users.id = members.user_id
-             WHERE members.contest_id = $1
-               AND EXISTS (
-                   SELECT 1 FROM organisation_members organisation_member
-                   WHERE organisation_member.organisation_id = $2
-                     AND organisation_member.user_id = members.user_id
-               )`,
-            [contestId, organisationId]
-        );
-
-        expect(BigInt(participants.length)).toBe(expectedParticipants.rows[0].count);
-
         const problems = await Repositories.problems.selectWithTotalPoints(contestId);
         const expectedProblemPoints = await Database.rawWithParams<{
             id: bigint;

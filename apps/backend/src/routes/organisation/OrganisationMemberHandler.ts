@@ -67,6 +67,7 @@ OrganisationMemberHandler.post("/", useValidation(MemberSchema), async (req, res
     const member: OrganisationMember = {
         id: generateSnowflake(),
         elo: DEFAULT_ELO,
+        rated_contests: 0,
         organisation_id: organisation.id,
         user_id: targetUser.id,
         permissions: grantPermission(EMPTY_PERMISSIONS, OrganisationPermissions.VIEW),
@@ -79,7 +80,6 @@ OrganisationMemberHandler.post("/", useValidation(MemberSchema), async (req, res
 
 const MemberUpdateSchema = Type.Object({
     permissions: Type.String(),
-    elo: Type.Number(),
 });
 
 OrganisationMemberHandler.patch(
@@ -105,10 +105,7 @@ OrganisationMemberHandler.patch(
         if (!targetMember) throw new SafeError(StatusCodes.NOT_FOUND);
 
         await Repositories.organisation_members.update(
-            {
-                permissions: newPermissions,
-                elo: req.body.elo,
-            },
+            { permissions: newPermissions },
             {
                 organisation_id: targetMember.organisation_id,
                 user_id: targetMember.user_id,

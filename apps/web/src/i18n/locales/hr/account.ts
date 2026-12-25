@@ -11,7 +11,8 @@ export const account: Translation<typeof en> = {
         label: "Rejting u organizaciji {{organisation}}",
         toNext: "još {{points}} do ranga {{rank}}",
         top: "Dosegnut najviši rang",
-        guest: "Nisi član ove organizacije pa je ovo početni rejting.",
+        unrated: "Rejting dobivaš nakon prvog službenog natjecanja.",
+        guest: "Nisi član ove organizacije pa ovdje nemaš rejting.",
     },
     stats: {
         solved: "Riješeno",
@@ -33,7 +34,7 @@ export const account: Translation<typeof en> = {
         next: "Sljedeći",
         toGo: "još {{points}}",
         reached: "Dosegnuto",
-        hint: "Elo se prati po organizaciji i mijenja se nakon službenih natjecanja.",
+        hint: "Rejting se vodi po organizaciji i mijenja se nakon službenih natjecanja.",
     },
     history: {
         title: "Povijest rejtinga",

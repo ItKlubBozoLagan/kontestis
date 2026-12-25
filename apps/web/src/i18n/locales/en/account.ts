@@ -8,7 +8,8 @@ export const account = {
         label: "Rating in {{organisation}}",
         toNext: "{{points}} to {{rank}}",
         top: "Highest rank reached",
-        guest: "You are not a member of this organisation, so this is the starting rating.",
+        unrated: "You get a rating after your first official contest.",
+        guest: "You are not a member of this organisation, so you have no rating here.",
     },
     stats: {
         solved: "Solved",
@@ -28,7 +29,7 @@ export const account = {
         next: "Next",
         toGo: "{{points}} to go",
         reached: "Reached",
-        hint: "Elo is tracked per organisation and changes after official contests.",
+        hint: "Ratings are kept per organisation and change after official contests.",
     },
     history: {
         title: "Rating history",
